@@ -1,0 +1,69 @@
+rules_version = '2';
+service cloud.firestore {
+ match /databases/{database}/documents {
+  function member(coupleId) {
+   return request.auth != null
+    && get(/databases/$(database)/documents/couples/$(coupleId)).data.memberIds is list
+    && get(/databases/$(database)/documents/couples/$(coupleId)).data.memberIds.size() <= 2
+    && request.auth.uid in get(/databases/$(database)/documents/couples/$(coupleId)).data.memberIds;
+  }
+  function text(value, max) { return value is string && value.size() <= max; }
+  function date(value) { return value is string && value.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$'); }
+  function validProfile(d) {
+   return d.keys().hasOnly(['name','city','country','timezone','latitude','longitude','color','avatar','activity','statusUpdatedAt','callAvailable','availableUntil','message','serverUpdatedAt'])
+    && text(d.name,30) && d.name.size() > 0 && text(d.city,60) && text(d.country,60) && text(d.timezone,80)
+    && d.latitude is number && d.latitude >= -90 && d.latitude <= 90
+    && d.longitude is number && d.longitude >= -180 && d.longitude <= 180
+    && d.color is string && d.color.matches('^#[0-9a-fA-F]{6}$') && d.avatar in [0,1,2]
+    && d.activity in ['idle','eating','working','sleeping','relaxing','playing','studying','away','commuting','missing']
+    && d.statusUpdatedAt is timestamp && d.callAvailable is bool
+    && (d.availableUntil == null || text(d.availableUntil,40)) && text(d.message,140)
+    && d.serverUpdatedAt == request.time;
+  }
+  match /couples/{coupleId} {
+   allow read: if member(coupleId);
+   allow write: if false; // Provision membership with trusted console/admin tooling only.
+   match /members/{uid} {
+    allow read: if member(coupleId);
+    allow create, delete: if false;
+    allow update: if member(coupleId) && request.auth.uid == uid
+     && validProfile(request.resource.data)
+     && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['activity','statusUpdatedAt']) || request.resource.data.statusUpdatedAt == request.time);
+   }
+   match /diaries/{id} {
+    function valid(d) {
+     return d.keys().hasOnly(['id','coupleId','authorId','localDate','mood','title','content','createdAt','updatedAt','serverUpdatedAt'])
+      && d.id == id && d.coupleId == coupleId && date(d.localDate)
+      && d.mood in ['행복','설렘','평온','슬픔','화남','피곤함']
+      && text(d.title,120) && d.title.size() > 0 && text(d.content,20000) && d.content.size() > 0
+      && text(d.createdAt,40) && text(d.updatedAt,40) && d.serverUpdatedAt == request.time;
+    }
+    allow read: if member(coupleId);
+    allow create: if member(coupleId) && request.resource.data.authorId == request.auth.uid && valid(request.resource.data);
+    allow update: if member(coupleId) && resource.data.authorId == request.auth.uid && valid(request.resource.data)
+     && request.resource.data.authorId == resource.data.authorId && request.resource.data.createdAt == resource.data.createdAt;
+    allow delete: if member(coupleId) && resource.data.authorId == request.auth.uid;
+   }
+   match /events/{id} {
+    function valid(d) {
+     return d.keys().hasOnly(['id','coupleId','createdBy','ownerId','eventType','title','allDay','localStartDate','localEndDate','startsAtUtc','endsAtUtc','inputTimezone','notes','updatedBy','serverUpdatedAt'])
+      && d.id == id && d.coupleId == coupleId && d.eventType in ['shared','personal']
+      && text(d.title,120) && d.title.size()>0 && text(d.notes,4000) && text(d.inputTimezone,80)
+      && d.allDay is bool && date(d.localStartDate) && date(d.localEndDate) && d.localEndDate >= d.localStartDate
+      && text(d.startsAtUtc,40) && text(d.endsAtUtc,40)
+      && (d.allDay || d.endsAtUtc > d.startsAtUtc)
+      && d.updatedBy == request.auth.uid && d.serverUpdatedAt == request.time;
+    }
+    allow read: if member(coupleId);
+    allow create: if member(coupleId) && valid(request.resource.data)
+     && request.resource.data.createdBy == request.auth.uid && request.resource.data.ownerId == request.auth.uid;
+    allow update: if member(coupleId) && valid(request.resource.data)
+     && (resource.data.eventType == 'shared' || resource.data.ownerId == request.auth.uid)
+     && request.resource.data.createdBy == resource.data.createdBy && request.resource.data.ownerId == resource.data.ownerId
+     && request.resource.data.eventType == resource.data.eventType;
+    allow delete: if member(coupleId) && (resource.data.eventType == 'shared' || resource.data.ownerId == request.auth.uid);
+   }
+  }
+  match /{document=**} { allow read, write: if false; }
+ }
+}
