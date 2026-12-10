@@ -12,14 +12,14 @@ export function localToUtc(
   const dt = DateTime.fromISO(text, { zone });
   if (!dt.isValid || dt.toFormat("yyyy-MM-dd'T'HH:mm") !== text)
     throw new Error(
-      "해당 시간대에 존재하지 않는 시각이에요. 다른 시간을 선택해주세요.",
+      "서머타임으로 건너뛰는 시간이에요. 다른 시간을 골라주세요.",
     );
   const possibilities = dt
     .getPossibleOffsets()
     .sort((a, b) => a.toMillis() - b.toMillis());
   if (possibilities.length > 1 && ambiguity === "reject")
     throw new Error(
-      "서머타임 종료로 두 번 나타나는 시각이에요. 앞/뒤 시각을 선택해주세요.",
+      "같은 시각이 두 번 있는 날이에요. 첫 번째인지 두 번째인지 골라주세요.",
     );
   return (ambiguity === "later" ? possibilities.at(-1)! : possibilities[0])
     .toUTC()
@@ -42,7 +42,7 @@ export function relative(iso: string) {
     Math.floor((Date.now() - Date.parse(iso)) / 60000),
   );
   return minutes < 1
-    ? "방금 전"
+    ? "조금 전"
     : minutes < 60
       ? `${minutes}분 전`
       : minutes < 1440

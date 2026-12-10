@@ -12,6 +12,7 @@ import { useStore } from "../lib/store";
 import { eventOnDate, formatMoment, localToUtc, today } from "../lib/time";
 import type { CalendarEvent } from "../types";
 import { Modal } from "../components/Modal";
+import { cityName, userMessage } from "../lib/labels";
 export function Calendar() {
   const store = useStore();
   const { data, me, partner } = store;
@@ -48,9 +49,8 @@ export function Calendar() {
   return (
     <section className="page calendar-page">
       <div className="page-heading">
-        <span className="eyebrow">TIME FOR US</span>
         <h1>우리의 달력</h1>
-        <p>함께할 시간들을 기록해요</p>
+        <p>일정을 함께 기록해보세요</p>
       </div>
       <div className="paper-calendar">
         <div className="calendar-binding">
@@ -170,11 +170,12 @@ export function Calendar() {
               ) : (
                 <>
                   <p>
-                    {me.city} · {formatMoment(event.startsAtUtc, me.timezone)} ~{" "}
+                    {cityName(me.city)} ·{" "}
+                    {formatMoment(event.startsAtUtc, me.timezone)} ~{" "}
                     {formatMoment(event.endsAtUtc, me.timezone)}
                   </p>
                   <p className="muted">
-                    {partner.city} ·{" "}
+                    {cityName(partner.city)} ·{" "}
                     {formatMoment(event.startsAtUtc, partner.timezone)} ~{" "}
                     {formatMoment(event.endsAtUtc, partner.timezone)}
                   </p>
@@ -194,7 +195,7 @@ export function Calendar() {
                         try {
                           await store.removeEvent(event.id);
                         } catch (e) {
-                          store.setError((e as Error).message);
+                          store.setError(userMessage(e));
                         }
                     }}
                   >
@@ -210,8 +211,7 @@ export function Calendar() {
             <CalendarDays size={30} strokeWidth={1} />
             <p>
               아직 등록된 일정이 없어요.
-              <br />
-              함께할 작은 약속을 남겨보세요.
+              <br />새 일정을 추가해보세요.
             </p>
           </div>
         )}
@@ -245,15 +245,23 @@ function EventEditor({
   );
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const repeatedTime = [
+    [draft.localStartDate, start],
+    [draft.localEndDate, end],
+  ].some(
+    ([date, time]) =>
+      DateTime.fromISO(`${date}T${time}`, { zone }).getPossibleOffsets()
+        .length > 1,
+  );
   let preview = "";
   try {
     const utc = localToUtc(draft.localStartDate, start, zone, ambiguity);
-    preview = `${store.me.city} ${formatMoment(utc, store.me.timezone)} / ${store.partner.city} ${formatMoment(utc, store.partner.timezone)}`;
+    preview = `${cityName(store.me.city)} ${formatMoment(utc, store.me.timezone)} / ${cityName(store.partner.city)} ${formatMoment(utc, store.partner.timezone)}`;
   } catch (e) {
-    preview = (e as Error).message;
+    preview = userMessage(e);
   }
   return (
-    <Modal title={entry.title ? "약속 수정하기" : "새로운 약속"} close={close}>
+    <Modal title={entry.title ? "일정 수정" : "일정 추가"} close={close}>
       <form
         className="editor"
         onSubmit={async (e) => {
@@ -266,9 +274,9 @@ function EventEditor({
               s = localToUtc(draft.localStartDate, start, zone, ambiguity);
               t = localToUtc(draft.localEndDate, end, zone, ambiguity);
               if (t <= s)
-                throw new Error("끝나는 시간이 시작 시간보다 늦어야 해요.");
+                throw new Error("종료 시간을 시작 시간 뒤로 정해주세요.");
             } else if (draft.localEndDate < draft.localStartDate)
-              throw new Error("종료 날짜를 확인해주세요.");
+              throw new Error("종료 날짜는 시작 날짜보다 빠를 수 없어요.");
             setBusy(true);
             await store.saveEvent({
               ...draft,
@@ -279,7 +287,7 @@ function EventEditor({
             });
             close();
           } catch (e) {
-            setError((e as Error).message);
+            setError(userMessage(e));
           } finally {
             setBusy(false);
           }
@@ -290,7 +298,7 @@ function EventEditor({
           <input
             required
             maxLength={120}
-            placeholder="함께할 시간의 이름"
+            placeholder="어떤 일정인가요?"
             value={draft.title}
             onChange={(e) => setDraft({ ...draft, title: e.target.value })}
           />
@@ -366,7 +374,7 @@ function EventEditor({
               </label>
             </div>
             <label>
-              입력 기준 시간대
+              시간 기준
               <select
                 value={zone}
                 onChange={(e) =>
@@ -376,24 +384,32 @@ function EventEditor({
                 {Array.from(
                   new Set([store.me.timezone, store.partner.timezone]),
                 ).map((z) => (
-                  <option key={z}>{z}</option>
+                  <option key={z} value={z}>
+                    {cityName(
+                      z === store.me.timezone
+                        ? store.me.city
+                        : store.partner.city,
+                    )}
+                  </option>
                 ))}
               </select>
             </label>
             <p className="time-preview">{preview}</p>
-            <label>
-              서머타임 중복 시각
-              <select
-                value={ambiguity}
-                onChange={(e) =>
-                  setAmbiguity(e.target.value as typeof ambiguity)
-                }
-              >
-                <option value="reject">중복 시각은 선택 후 저장</option>
-                <option value="earlier">먼저 나타나는 시각</option>
-                <option value="later">나중에 나타나는 시각</option>
-              </select>
-            </label>
+            {repeatedTime && (
+              <label>
+                시간 선택
+                <select
+                  value={ambiguity}
+                  onChange={(e) =>
+                    setAmbiguity(e.target.value as typeof ambiguity)
+                  }
+                >
+                  <option value="reject">시간을 골라주세요</option>
+                  <option value="earlier">첫 번째 시각</option>
+                  <option value="later">두 번째 시각</option>
+                </select>
+              </label>
+            )}
           </>
         )}
         <label>
@@ -411,7 +427,7 @@ function EventEditor({
           </p>
         )}
         <button disabled={busy} className="primary">
-          {busy ? "저장 중…" : "약속 저장하기"}
+          {busy ? "저장 중…" : "일정 저장"}
         </button>
       </form>
     </Modal>

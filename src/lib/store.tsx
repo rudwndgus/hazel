@@ -46,13 +46,13 @@ export const defaults: LocalData = {
       timezone: "America/New_York",
       latitude: 40.7128,
       longitude: -74.006,
-      color: "#789abf",
+      color: "#7890a4",
       avatar: 0,
       activity: "relaxing",
       statusUpdatedAt: now,
       callAvailable: false,
       availableUntil: null,
-      message: "나 지금 통화 가능해! 편하게 연락 줘",
+      message: "지금 통화할 수 있어. 편하게 연락해",
     },
     {
       id: "partner",
@@ -62,7 +62,7 @@ export const defaults: LocalData = {
       timezone: "Asia/Seoul",
       latitude: 37.5665,
       longitude: 126.978,
-      color: "#d7a1a0",
+      color: "#b9828b",
       avatar: 1,
       activity: "studying",
       statusUpdatedAt: now,
@@ -159,7 +159,7 @@ export function Store({ children }: { children: ReactNode }) {
     try {
       localStorage.setItem(KEY, JSON.stringify(local));
     } catch {
-      setError("브라우저 저장 공간이 부족해요. 데이터를 내보내주세요.");
+      setError("저장 공간이 부족해요. 기록을 백업한 뒤 공간을 비워주세요.");
     }
   }, [local]);
   useEffect(() => {
@@ -192,9 +192,10 @@ export function Store({ children }: { children: ReactNode }) {
         );
         setRemote((old) => ({ ...old, people }));
         if (!people.some((p) => p.id === user.uid))
-          setError("이 계정은 HAZEL 공간에 연결되지 않았어요.");
+          setError("아직 연결된 공간이 없어요.");
       },
-      () => setError("커플 연결 또는 읽기 권한을 확인해주세요."),
+      () =>
+        setError("우리의 공간을 불러오지 못했어요. 잠시 후 다시 시도해주세요."),
     );
     return unsubscribe;
   }, [user, demo, visible]);
@@ -237,7 +238,7 @@ export function Store({ children }: { children: ReactNode }) {
               (d) => ({ ...d.data(), id: d.id }) as CalendarEvent,
             ),
           })),
-        () => setError("일정을 불러오지 못했어요. 색인 설정을 확인해주세요."),
+        () => setError("일정을 불러오지 못했어요. 잠시 후 다시 시도해주세요."),
       );
   }, [user, demo, visible, scope]);
   const data = demo ? local : { ...remote, preferences: local.preferences };
@@ -246,12 +247,12 @@ export function Store({ children }: { children: ReactNode }) {
     defaults.people[0];
   const partner = data.people.find((p) => p.id !== me.id) || {
     ...defaults.people[1],
-    name: "연결 대기",
+    name: "상대방",
   };
   const assertOnline = () => {
     if (!navigator.onLine) throw new Error("인터넷 연결을 확인해주세요.");
     if (!user || !remote.people.some((p) => p.id === user.uid))
-      throw new Error("커플 연결을 확인해주세요.");
+      throw new Error("상대방과의 연결을 확인해주세요.");
   };
   const updatePerson = async (patch: Partial<Person>) => {
     const safe = { ...patch };

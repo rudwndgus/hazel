@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Route, Routes, NavLink } from "react-router-dom";
+import { Route, Routes, NavLink, useLocation } from "react-router-dom";
 import {
   Settings as SettingsIcon,
   BookOpen,
@@ -23,6 +23,10 @@ export function App() {
 }
 function Shell() {
   const store = useStore();
+  const { pathname } = useLocation();
+  useEffect(() => {
+    window.scrollTo(0, 0);
+  }, [pathname]);
   const [settings, setSettings] = useState(false);
   const [online, setOnline] = useState(navigator.onLine);
   const [reduced, setReduced] = useState(
@@ -64,7 +68,7 @@ function Shell() {
           로그아웃
         </button>
         <button className="text-button" onClick={store.enterDemo}>
-          체험 모드 둘러보기
+          이 기기에서 시작하기
         </button>
       </div>
     );
@@ -77,9 +81,8 @@ function Shell() {
         <p>
           멀리 있어도,
           <br />
-          우리는 같은 하루 안에.
+          함께하는 일상.
         </p>
-        <small>A small window into your world.</small>
       </aside>
       <div className="app-shell">
         <header className="app-header">
@@ -89,7 +92,6 @@ function Shell() {
             <small>헤이즐</small>
           </a>
           <div className="header-right">
-            {store.demo && <span className="demo-badge">체험 모드</span>}
             <button
               aria-label="설정"
               className="icon-button"
@@ -102,7 +104,7 @@ function Shell() {
         {!online && (
           <div className="offline-banner">
             <WifiOff size={14} />
-            오프라인 · 마지막 확인 정보입니다
+            인터넷이 끊겼어요. 저장된 내용을 보여드려요.
           </div>
         )}
         {store.error && (
@@ -144,13 +146,10 @@ function Shell() {
         {settings && <Settings close={() => setSettings(false)} />}
       </div>
       <aside className="desktop-verse">
-        <span>01 / OUR LITTLE WORLD</span>
         <p>
-          너의 아침과
+          너의 아침,
           <br />
-          나의 밤 사이에,
-          <br />
-          작은 창문 하나.
+          나의 밤.
         </p>
         <i>서로 다른 시간, 같은 일상.</i>
       </aside>
@@ -182,7 +181,7 @@ function Login() {
           try {
             await store.login(email, password);
           } catch {
-            setError("로그인하지 못했어요. 계정 정보와 연결을 확인해주세요.");
+            setError("이메일과 비밀번호를 확인하고 다시 시도해주세요.");
           } finally {
             setBusy(false);
           }
@@ -214,11 +213,11 @@ function Login() {
           </p>
         )}
         <button disabled={busy || !liveConfigured} className="primary">
-          {busy ? "창문을 여는 중…" : "우리의 공간 열기"}
+          {busy ? "로그인 중…" : "로그인"}
         </button>
       </form>
       <button className="text-button" onClick={store.enterDemo}>
-        체험 모드 둘러보기
+        이 기기에서 시작하기
       </button>
     </div>
   );

@@ -12,6 +12,7 @@ import { useStore } from "../lib/store";
 import { today } from "../lib/time";
 import type { Diary as Entry } from "../types";
 import { Modal } from "../components/Modal";
+import { userMessage } from "../lib/labels";
 export const moods = ["행복", "설렘", "평온", "슬픔", "화남", "피곤함"];
 const moodSymbols = ["☀", "♡", "✿", "☂", "ϟ", "☾"];
 export function Diary() {
@@ -59,9 +60,8 @@ export function Diary() {
   return (
     <section className="page diary-page">
       <div className="page-heading">
-        <span className="eyebrow">OUR LITTLE STORIES</span>
         <h1>우리의 일기장</h1>
-        <p>하루하루 모아가는 우리 이야기</p>
+        <p>오늘 하루를 남겨보세요</p>
       </div>
       <div className="month-picker">
         <button
@@ -95,7 +95,7 @@ export function Diary() {
       </div>
       <button className="primary write-button" onClick={create}>
         <Plus size={17} />
-        오늘의 이야기 남기기
+        일기 쓰기
       </button>
       <div className="diary-list">
         {entries.length ? (
@@ -128,17 +128,17 @@ export function Diary() {
         ) : (
           <div className="empty">
             <BookOpen size={38} strokeWidth={1} />
-            <h3>우리의 첫 페이지</h3>
+            <h3>아직 작성된 일기가 없어요</h3>
             <p>
-              아주 작은 일도 좋아요.
+              오늘 하루는 어땠나요?
               <br />
-              오늘의 마음을 한 줄 남겨볼까요?
+              기억하고 싶은 순간을 남겨보세요.
             </p>
           </div>
         )}
       </div>
       {detail && (
-        <Modal title="우리의 한 페이지" close={() => setDetail(null)}>
+        <Modal title="일기" close={() => setDetail(null)}>
           <article className="diary-detail">
             <span className="eyebrow">
               {detail.localDate} ·{" "}
@@ -166,7 +166,7 @@ export function Diary() {
                         await store.removeDiary(detail.id);
                         setDetail(null);
                       } catch (e) {
-                        store.setError((e as Error).message);
+                        store.setError(userMessage(e));
                       }
                   }}
                 >
@@ -194,7 +194,7 @@ function DiaryEditor({ entry, close }: { entry: Entry; close: () => void }) {
     } catch {}
   }, [draft]);
   return (
-    <Modal title="오늘의 이야기" close={close}>
+    <Modal title="일기 쓰기" close={close}>
       <form
         className="editor"
         onSubmit={async (e) => {
@@ -209,7 +209,7 @@ function DiaryEditor({ entry, close }: { entry: Entry; close: () => void }) {
             localStorage.removeItem(draftKey);
             close();
           } catch (e) {
-            setError((e as Error).message);
+            setError(userMessage(e));
           } finally {
             setBusy(false);
           }
@@ -225,7 +225,7 @@ function DiaryEditor({ entry, close }: { entry: Entry; close: () => void }) {
           />
         </label>
         <fieldset>
-          <legend>오늘의 마음</legend>
+          <legend>오늘의 기분은 어떤가요?</legend>
           <div className="mood-grid">
             {moods.map((m, i) => (
               <button
@@ -251,26 +251,24 @@ function DiaryEditor({ entry, close }: { entry: Entry; close: () => void }) {
           />
         </label>
         <label>
-          이야기
+          내용
           <textarea
             required
             rows={9}
             maxLength={20000}
-            placeholder="너에게 들려주고 싶은 오늘의 순간…"
+            placeholder="기억하고 싶은 일을 적어보세요"
             value={draft.content}
             onChange={(e) => setDraft({ ...draft, content: e.target.value })}
           />
         </label>
-        <small className="muted">
-          작성 중인 내용은 이 브라우저에 임시 저장돼요.
-        </small>
+        <small className="muted">쓰던 내용은 자동으로 보관돼요.</small>
         {error && (
           <p role="alert" className="error">
             {error}
           </p>
         )}
         <button disabled={busy} className="primary">
-          {busy ? "저장 중…" : "이야기 저장하기"}
+          {busy ? "저장 중…" : "일기 저장"}
         </button>
       </form>
     </Modal>

@@ -14,6 +14,7 @@ import { available, relative } from "../lib/time";
 import { getWeather, weatherName } from "../lib/weather";
 import { Modal } from "../components/Modal";
 import { Room } from "./Room";
+import { cityName, userMessage } from "../lib/labels";
 const symbols: Record<Activity, string> = {
   idle: "✦",
   eating: "♧",
@@ -29,7 +30,7 @@ const symbols: Record<Activity, string> = {
 export function Window() {
   const store = useStore();
   const { me, partner, data, demo } = store;
-  const [room, setRoom] = useState("partner");
+  const [room, setRoom] = useState(demo ? "me" : "partner");
   const person = room === "me" ? me : partner;
   const [clock, setClock] = useState(DateTime.now());
   const [weather, setWeather] = useState<Weather | null>(null);
@@ -38,8 +39,6 @@ export function Window() {
   const [busy, setBusy] = useState(false);
   const [duration, setDuration] = useState("60");
   const [message, setMessage] = useState(me.message);
-  const [phase, setPhase] = useState("auto");
-  const [weatherEffect, setWeatherEffect] = useState("auto");
   useEffect(() => store.setScope("window", clock.toFormat("yyyy-MM")), []);
   useEffect(() => {
     const id = setInterval(() => setClock(DateTime.now()), 1000);
@@ -81,7 +80,7 @@ export function Window() {
       setRoom("me");
       setSheet("");
     } catch (e) {
-      store.setError((e as Error).message);
+      store.setError(userMessage(e));
     } finally {
       setBusy(false);
     }
@@ -99,7 +98,7 @@ export function Window() {
       });
       setSheet("");
     } catch (e) {
-      store.setError((e as Error).message);
+      store.setError(userMessage(e));
     } finally {
       setBusy(false);
     }
@@ -114,7 +113,6 @@ export function Window() {
   return (
     <section className="window-page">
       <div className="window-intro">
-        <span className="eyebrow">A LITTLE CLOSER, EVERY DAY</span>
         <p>서로 다른 시간, 같은 일상.</p>
       </div>
       <div className="dual-clock">
@@ -164,7 +162,7 @@ export function Window() {
             {temp !== null
               ? `${temp}°${data.preferences.temperatureUnit.toUpperCase()} · ${weatherName(weather!.code)}`
               : weatherError
-                ? "날씨 연결 대기"
+                ? "날씨를 불러오지 못했어요"
                 : "날씨 확인 중"}
           </span>
         </div>
@@ -186,39 +184,44 @@ export function Window() {
       >
         <div className="room-location">
           <MapPin size={12} />
-          {person.city}
-          <span>{room === "me" ? "나의 작은 공간" : "너의 작은 공간"}</span>
+          {cityName(person.city)}
         </div>
         <Room
-          person={person}
+          person={
+            demo && room === "partner"
+              ? { ...person, activity: "away" }
+              : person
+          }
           weather={weather}
-          phaseOverride={phase}
-          weatherOverride={weatherEffect}
+          phaseOverride="auto"
+          weatherOverride="auto"
           motion={
             data.preferences.motion &&
             !matchMedia("(prefers-reduced-motion: reduce)").matches
           }
         />
-        <div className="room-caption">
-          <i /> {person.name}의 하루를 들여다보는 중
-        </div>
       </div>
       {weather?.stale && (
         <small className="weather-stale">
-          마지막 날씨 ·{" "}
-          {new Date(weather.fetchedAt).toLocaleTimeString("ko-KR")} · 업데이트
-          대기
+          {new Date(weather.fetchedAt).toLocaleTimeString("ko-KR", {
+            hour: "2-digit",
+            minute: "2-digit",
+          })}
+          에 확인한 날씨예요
         </small>
       )}
       <div className="activity-line">
         <div className="activity-symbol">{symbols[person.activity]}</div>
         <div>
           <h1>
-            {person.name}, {activities[person.activity]}
+            {demo && room === "partner"
+              ? "아직 연결된 사람이 없어요"
+              : `${person.name} · ${activities[person.activity]}`}
           </h1>
           <p>
-            {relative(person.statusUpdatedAt)}에 직접 선택한 상태
-            {demo ? " · 체험 데이터" : ""}
+            {demo && room === "partner"
+              ? "상대방과 연결하면 일상을 나눌 수 있어요."
+              : `${relative(person.statusUpdatedAt)} 업데이트됨`}
           </p>
         </div>
       </div>
@@ -227,7 +230,7 @@ export function Window() {
         disabled={busy}
         onClick={() => setSheet("activity")}
       >
-        나의 상태 바꾸기
+        내 상태 바꾸기
         <ChevronDown size={16} />
       </button>
       <div className="call-area">
@@ -235,14 +238,20 @@ export function Window() {
           <Phone size={18} />
           <div>
             <strong>
-              {theirCall ? "지금 전화해도 좋아요!" : "지금은 통화하기 어려워요"}
+              {demo
+                ? "아직 연결된 사람이 없어요"
+                : theirCall
+                  ? "지금 통화할 수 있어요"
+                  : "지금은 통화가 어려워요"}
             </strong>
-            <p>
-              {theirCall
-                ? partner.message
-                : `${partner.name}의 통화 가능 소식을 기다려요`}
-            </p>
-            {theirCall && partner.availableUntil && (
+            {!demo && (
+              <p>
+                {theirCall
+                  ? partner.message
+                  : "통화가 가능해지면 여기서 확인할 수 있어요."}
+              </p>
+            )}
+            {!demo && theirCall && partner.availableUntil && (
               <small>
                 {DateTime.fromISO(partner.availableUntil)
                   .setZone(me.timezone)
@@ -254,18 +263,18 @@ export function Window() {
         </div>
         <div className="my-call">
           <div>
-            <strong>나는 지금 통화 가능</strong>
+            <strong>지금 통화할 수 있어요</strong>
             <p>
               {myCall
                 ? me.availableUntil
                   ? `${DateTime.fromISO(me.availableUntil).setZone(me.timezone).toFormat("HH:mm")}까지`
-                  : "직접 종료할 때까지"
-                : "목소리로 더 가까워지는 시간"}
+                  : "끄기 전까지"
+                : "편하게 연락해도 될 때 켜주세요"}
             </p>
           </div>
           <button
             role="switch"
-            aria-label="나는 지금 통화 가능"
+            aria-label="통화 가능"
             aria-checked={myCall}
             className={`switch ${myCall ? "on" : ""}`}
             disabled={busy}
@@ -274,50 +283,15 @@ export function Window() {
             <span />
           </button>
         </div>
-        {myCall && theirCall && (
+        {!demo && myCall && theirCall && (
           <p className="both-call">
             <Heart size={14} />
-            지금 둘 다 통화할 수 있어요!
+            지금 둘 다 통화할 수 있어요
           </p>
         )}
       </div>
-      {demo && (
-        <details className="demo-controls">
-          <summary>체험 모드 · 방의 분위기 바꿔보기</summary>
-          <div className="form-row">
-            <label>
-              시간
-              <select
-                aria-label="체험 시간"
-                value={phase}
-                onChange={(e) => setPhase(e.target.value)}
-              >
-                <option value="auto">현지 시간</option>
-                <option value="day">낮</option>
-                <option value="sunset">노을</option>
-                <option value="night">밤</option>
-              </select>
-            </label>
-            <label>
-              날씨
-              <select
-                aria-label="체험 날씨"
-                value={weatherEffect}
-                onChange={(e) => setWeatherEffect(e.target.value)}
-              >
-                <option value="auto">실제 날씨</option>
-                <option value="clear">맑음</option>
-                <option value="cloud">구름</option>
-                <option value="rain">비</option>
-                <option value="snow">눈</option>
-              </select>
-            </label>
-          </div>
-        </details>
-      )}
       {sheet === "activity" && (
-        <Modal title="지금 뭐 하고 있어요?" close={() => setSheet("")}>
-          <p className="sheet-description">내가 고른 지금의 일상을 전해요.</p>
+        <Modal title="지금 뭐 하고 있나요?" close={() => setSheet("")}>
           <div className="activity-grid">
             {Object.entries(activities).map(([key, name]) => (
               <button
@@ -335,15 +309,10 @@ export function Window() {
               </button>
             ))}
           </div>
-          <p className="muted sheet-description">
-            {demo
-              ? "체험 모드에서는 이 브라우저에만 저장돼요."
-              : "저장 후 상대방에게 실시간으로 반영돼요."}
-          </p>
         </Modal>
       )}
       {sheet === "call" && (
-        <Modal title="목소리 들려줄 시간" close={() => setSheet("")}>
+        <Modal title="통화 가능 시간" close={() => setSheet("")}>
           <form
             className="editor"
             onSubmit={(e) => {
@@ -351,13 +320,13 @@ export function Window() {
               void changeCall(true);
             }}
           >
-            <p>얼마나 통화할 수 있나요?</p>
+            <p>언제까지 통화할 수 있나요?</p>
             <div className="duration-grid">
               {[
                 ["30", "30분"],
                 ["60", "1시간"],
                 ["120", "2시간"],
-                ["0", "직접 종료"],
+                ["0", "끄기 전까지"],
               ].map(([value, label]) => (
                 <button
                   type="button"
@@ -370,21 +339,16 @@ export function Window() {
               ))}
             </div>
             <label>
-              너에게 전할 한마디
+              전할 말
               <input
                 maxLength={140}
                 value={message}
                 onChange={(e) => setMessage(e.target.value)}
               />
             </label>
-            <small className="muted">
-              {demo
-                ? "체험 모드 · 실제 공유 및 푸시 알림은 발송되지 않아요."
-                : "앱 내 상태를 공유해요. 푸시 알림은 아직 연결되지 않았어요."}
-            </small>
             <button className="primary" disabled={busy}>
               <Phone size={16} />
-              {busy ? "저장 중…" : "통화 가능으로 바꾸기"}
+              {busy ? "저장 중…" : "저장"}
             </button>
           </form>
         </Modal>
@@ -408,7 +372,7 @@ function Clock({
   return (
     <div className="city-clock">
       <span className="city-name">
-        {person.city.toUpperCase()}
+        {cityName(person.city)}
         <i style={{ background: person.color }} />
       </span>
       <time>

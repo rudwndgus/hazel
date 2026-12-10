@@ -1,5 +1,5 @@
 export const activities = {
-  idle: "그냥 있는 중",
+  idle: "집에 있는 중",
   eating: "식사 중",
   working: "일하는 중",
   sleeping: "자는 중",
@@ -8,7 +8,7 @@ export const activities = {
   studying: "공부 중",
   away: "외출 중",
   commuting: "이동 중",
-  missing: "보고 싶은 중",
+  missing: "네 생각 중",
 } as const;
 export type Activity = keyof typeof activities;
 export type Person = {

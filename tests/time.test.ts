@@ -13,7 +13,7 @@ describe("DST and calendar boundaries", () => {
   });
   it("rejects a spring gap instead of silently moving an appointment", () =>
     expect(() => localToUtc("2026-03-08", "02:30", "America/New_York")).toThrow(
-      "존재하지",
+      "건너뛰는",
     ));
   it("requires an explicit decision for repeated fall time", () => {
     expect(() => localToUtc("2026-11-01", "01:30", "America/New_York")).toThrow(

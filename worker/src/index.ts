@@ -67,7 +67,8 @@ async function accessToken(env: Env) {
       assertion,
     }),
   });
-  if (!response.ok) throw fail(503, "서버 인증을 확인해주세요.");
+  if (!response.ok)
+    throw fail(503, "지금 연결이 원활하지 않아요. 잠시 후 다시 시도해주세요.");
   const data = (await response.json()) as { access_token: string };
   access = {
     value: data.access_token,
@@ -88,7 +89,8 @@ async function firestore(env: Env, path: string, options: RequestInit = {}) {
     },
   );
   if (response.status === 404) return null;
-  if (!response.ok) throw fail(503, "데이터를 저장하지 못했어요.");
+  if (!response.ok)
+    throw fail(503, "저장하지 못했어요. 잠시 후 다시 시도해주세요.");
   if (response.status === 204) return {};
   return (await response.json()) as { fields?: Fields };
 }
@@ -104,7 +106,7 @@ async function identity(request: Request, env: Env) {
   const token = request.headers
     .get("Authorization")
     ?.match(/^Bearer (\S+)$/)?.[1];
-  if (!token) throw fail(401, "인증이 필요해요.");
+  if (!token) throw fail(401, "먼저 로그인해주세요.");
   if (token.startsWith("hz_")) {
     const record = await firestore(
       env,
@@ -116,9 +118,9 @@ async function identity(request: Request, env: Env) {
       f.revoked?.booleanValue ||
       Date.parse(f.expiresAt?.timestampValue || "") <= Date.now()
     )
-      throw fail(401, "단축어 토큰이 만료되었거나 폐기되었어요.");
+      throw fail(401, "단축어 연결이 만료됐어요. 다시 연결해주세요.");
     const uid = f.uid?.stringValue;
-    if (!uid) throw fail(401, "유효하지 않은 토큰이에요.");
+    if (!uid) throw fail(401, "단축어 연결을 다시 확인해주세요.");
     return { uid, shortcut: true };
   }
   try {
@@ -136,7 +138,7 @@ async function identity(request: Request, env: Env) {
 async function membership(uid: string, env: Env) {
   const allowed = JSON.parse(env.ALLOWED_UIDS) as string[];
   if (allowed.length !== 2 || !allowed.includes(uid))
-    throw fail(403, "연결되지 않은 계정이에요.");
+    throw fail(403, "아직 연결된 공간이 없어요.");
   const couple = await firestore(
     env,
     `couples/${encodeURIComponent(env.COUPLE_ID)}`,
@@ -149,7 +151,7 @@ async function membership(uid: string, env: Env) {
     !members.includes(uid) ||
     members.some((id) => !allowed.includes(id))
   )
-    throw fail(403, "커플 연결을 확인해주세요.");
+    throw fail(403, "상대방과의 연결을 확인해주세요.");
 }
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
@@ -163,7 +165,10 @@ export default {
       "Cache-Control": "no-store",
     };
     if (origin && origin !== env.ALLOWED_ORIGIN)
-      return json({ success: false, error: "허용되지 않은 출처입니다." }, 403);
+      return json(
+        { success: false, error: "이 페이지에서는 연결할 수 없어요." },
+        403,
+      );
     if (request.method === "OPTIONS")
       return new Response(null, { status: 204, headers: cors });
     try {
@@ -178,13 +183,14 @@ export default {
           { headers: { ...cors, "Content-Type": "application/json" } },
         );
       if (!["GET", "POST", "DELETE"].includes(request.method))
-        throw fail(405, "지원하지 않는 요청이에요.");
+        throw fail(405, "요청 내용을 다시 확인해주세요.");
       const user = await identity(request, env);
       await membership(user.uid, env);
       if (user.shortcut && url.pathname.includes("/credentials"))
-        throw fail(403, "단축어는 토큰을 발급하거나 폐기할 수 없어요.");
+        throw fail(403, "단축어 연결은 로그인한 뒤 변경해주세요.");
       const body = await request.text();
-      if (body.length > 4096) throw fail(413, "요청이 너무 커요.");
+      if (body.length > 4096)
+        throw fail(413, "보내려는 내용을 조금 줄여주세요.");
       const internal = new Request(`https://gate.internal${url.pathname}`, {
         method: request.method,
         headers: {
@@ -205,7 +211,9 @@ export default {
       return new Response(
         JSON.stringify({
           success: false,
-          error: e.status ? e.message : "요청을 처리하지 못했어요.",
+          error: e.status
+            ? e.message
+            : "잠시 문제가 생겼어요. 다시 시도해주세요.",
         }),
         {
           status: e.status || 500,
@@ -225,7 +233,7 @@ export class UserGate {
     return this.state.blockConcurrencyWhile(async () => {
       try {
         const uid = request.headers.get("X-Hazel-Uid")!;
-        if (!uid) throw fail(401, "인증이 필요해요.");
+        if (!uid) throw fail(401, "먼저 로그인해주세요.");
         const path = new URL(request.url).pathname;
         const minute = Math.floor(Date.now() / 60000);
         const rate = await this.state.storage.get<{
@@ -243,15 +251,15 @@ export class UserGate {
         try {
           body = raw ? JSON.parse(raw) : {};
         } catch {
-          throw fail(400, "JSON 형식을 확인해주세요.");
+          throw fail(400, "보내는 내용을 다시 확인해주세요.");
         }
         if (!body || typeof body !== "object" || Array.isArray(body))
-          throw fail(400, "JSON 객체가 필요해요.");
+          throw fail(400, "보내는 내용을 다시 확인해주세요.");
         const needsKey =
           request.method === "POST" && !path.includes("/credentials");
         const key = request.headers.get("Idempotency-Key") || "";
         if (needsKey && !/^[A-Za-z0-9_-]{16,100}$/.test(key))
-          throw fail(400, "16~100자 Idempotency-Key가 필요해요.");
+          throw fail(400, "요청을 다시 보내주세요.");
         const signature = await hash(path + raw);
         const history =
           (await this.state.storage.get<
@@ -259,7 +267,7 @@ export class UserGate {
           >("history")) || {};
         if (needsKey && history[key]) {
           if (history[key].signature !== signature)
-            throw fail(409, "같은 요청 키에 다른 내용을 보낼 수 없어요.");
+            throw fail(409, "내용이 바뀌었어요. 새로 요청해주세요.");
           return json(history[key].data);
         }
         const document = `couples/${encodeURIComponent(this.env.COUPLE_ID)}/members/${encodeURIComponent(uid)}`;
@@ -334,7 +342,7 @@ export class UserGate {
               !statuses.includes(body.status) ||
               Object.keys(body).some((k) => k !== "status")
             )
-              throw fail(400, "허용된 활동 상태를 입력해주세요.");
+              throw fail(400, "활동을 다시 선택해주세요.");
             fields = {
               ...fields,
               activity: { stringValue: body.status },
@@ -346,7 +354,7 @@ export class UserGate {
           ) {
             const duration = body.durationMinutes ?? 60;
             const message =
-              body.message ?? "나 지금 통화 가능해! 편하게 연락 줘";
+              body.message ?? "지금 통화할 수 있어. 편하게 연락해";
             if (
               ![0, 30, 60, 120].includes(duration as number) ||
               typeof message !== "string" ||
@@ -355,7 +363,7 @@ export class UserGate {
                 (k) => !["durationMinutes", "message"].includes(k),
               )
             )
-              throw fail(400, "유지 시간 또는 메시지를 확인해주세요.");
+              throw fail(400, "통화 시간과 메시지를 확인해주세요.");
             fields = {
               ...fields,
               callAvailable: { booleanValue: true },
@@ -374,13 +382,13 @@ export class UserGate {
             request.method === "POST"
           ) {
             if (Object.keys(body).length)
-              throw fail(400, "빈 JSON 객체를 보내주세요.");
+              throw fail(400, "요청 내용을 다시 확인해주세요.");
             fields = {
               ...fields,
               callAvailable: { booleanValue: false },
               availableUntil: { nullValue: null },
             };
-          } else throw fail(404, "지원하지 않는 경로예요.");
+          } else throw fail(404, "요청한 페이지를 찾지 못했어요.");
           const mask = new URLSearchParams();
           for (const name of Object.keys(fields))
             mask.append("updateMask.fieldPaths", name);
@@ -411,7 +419,9 @@ export class UserGate {
         return json(
           {
             success: false,
-            error: e.status ? e.message : "요청을 처리하지 못했어요.",
+            error: e.status
+              ? e.message
+              : "잠시 문제가 생겼어요. 다시 시도해주세요.",
           },
           e.status || 500,
         );
