@@ -23,3 +23,13 @@
 미검증: 실제 Firebase 로그인과 두 사용자 실시간 동기화, Workers 배포와 실제 API 통합, 푸시 알림, iOS 실기기 홈 화면·잠금화면·단축어, 모든 가구에 대한 정교한 충돌/깊이 정렬. 브라우저 테스트는 Open-Meteo 응답을 고정하여 안정화했으며, 실제 API 연결의 성공 여부와 구분합니다.
 
 정상 `npm test`는 로컬 에뮬레이터가 없으면 보안 검사를 건너뜁니다. 위의 6개 보안 검사는 별도로 Emulator를 실행하여 실제 통과를 확인한 결과입니다. 최종 배포 결과는 GitHub Actions와 실제 웹 주소에서 확인합니다.
+
+## 공개 배포 검증
+
+- https://rudwndgus.github.io/hazel/ HTTP 200과 HAZEL 페이지 제목 확인.
+- 공개 주소에서 Playwright 상태/통화 가능, 일기 CRUD, 일정/백업 3개 시나리오 추가 통과.
+- 실제 production manifest 이름·192/512 아이콘, Service Worker 제어 확인.
+- 오프라인으로 전환한 뒤 새로고침하여 앱 셸과 저장된 상태 유지 확인. 페이지 JavaScript 오류 0개.
+- 실제 Open-Meteo API에서 현재 기온·날씨 코드 응답 확인.
+- 첫 Pages 환경이 `master`만 허용하여 배포가 차단된 문제를 `main` 허용 정책으로 수정. 재실행 성공.
+- 검증한 앱 코드: `460ac06b10e4ba78ef363655fbaf885d51f1724f`와 동일한 production 소스. 문서 기록 커밋은 앱을 변경하지 않음.
