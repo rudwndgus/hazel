@@ -5,9 +5,9 @@ workers_dev = true
 
 [vars]
 # Set these to your own public identifiers before deployment. Never enable a paid plan.
-FIREBASE_PROJECT_ID = "replace-with-spark-project"
-COUPLE_ID = "replace-with-couple-id"
-ALLOWED_UIDS = '["replace-with-first-uid","replace-with-second-uid"]'
+FIREBASE_PROJECT_ID = "hazel-8d9a1"
+COUPLE_ID = "hazel-home"
+
 ALLOWED_ORIGIN = "https://rudwndgus.github.io"
 
 [[durable_objects.bindings]]

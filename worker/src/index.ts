@@ -1,10 +1,10 @@
 import { createRemoteJWKSet, importPKCS8, jwtVerify, SignJWT } from "jose";
 interface Env {
   FIREBASE_PROJECT_ID: string;
-  FIREBASE_CLIENT_EMAIL: string;
-  FIREBASE_PRIVATE_KEY: string;
+  FIREBASE_CLIENT_EMAIL?: string;
+  FIREBASE_PRIVATE_KEY?: string;
   COUPLE_ID: string;
-  ALLOWED_UIDS: string;
+  ALLOWED_UIDS?: string;
   ALLOWED_ORIGIN: string;
   GATE: DurableObjectNamespace;
 }
@@ -41,6 +41,8 @@ const fail = (status: number, message: string) =>
   Object.assign(new Error(message), { status });
 let access: { value: string; until: number; project: string } | undefined;
 async function accessToken(env: Env) {
+  if (!env.FIREBASE_PRIVATE_KEY || !env.FIREBASE_CLIENT_EMAIL)
+    throw fail(503, "단축어 전용 연결은 아직 설정되지 않았어요.");
   if (
     access &&
     access.until > Date.now() &&
@@ -77,18 +79,26 @@ async function accessToken(env: Env) {
   };
   return data.access_token;
 }
-async function firestore(env: Env, path: string, options: RequestInit = {}) {
+async function firestore(
+  env: Env,
+  path: string,
+  options: RequestInit = {},
+  idToken?: string,
+) {
   const response = await fetch(
-    `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(env.FIREBASE_PROJECT_ID)}/databases/(default)/documents/${path}`,
+    `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(env.FIREBASE_PROJECT_ID)}/databases/(default)/documents${path === ":commit" ? ":commit" : `/${path}`}`,
     {
       ...options,
       headers: {
-        Authorization: `Bearer ${await accessToken(env)}`,
+        Authorization: `Bearer ${idToken ?? (await accessToken(env))}`,
         "Content-Type": "application/json",
       },
     },
   );
   if (response.status === 404) return null;
+  if (response.status === 401) throw fail(401, "다시 로그인해주세요.");
+  if (response.status === 403)
+    throw fail(403, "이 공간에 접근할 수 없어요. 연결한 계정을 확인해주세요.");
   if (!response.ok)
     throw fail(503, "저장하지 못했어요. 잠시 후 다시 시도해주세요.");
   if (response.status === 204) return {};
@@ -116,7 +126,7 @@ async function identity(request: Request, env: Env) {
     if (
       !f ||
       f.revoked?.booleanValue ||
-      Date.parse(f.expiresAt?.timestampValue || "") <= Date.now()
+      !(Date.parse(f.expiresAt?.timestampValue || "") > Date.now())
     )
       throw fail(401, "단축어 연결이 만료됐어요. 다시 연결해주세요.");
     const uid = f.uid?.stringValue;
@@ -135,21 +145,26 @@ async function identity(request: Request, env: Env) {
     throw fail(401, "로그인을 다시 해주세요.");
   }
 }
-async function membership(uid: string, env: Env) {
-  const allowed = JSON.parse(env.ALLOWED_UIDS) as string[];
-  if (allowed.length !== 2 || !allowed.includes(uid))
+async function membership(uid: string, env: Env, idToken?: string) {
+  const allowed = env.ALLOWED_UIDS
+    ? (JSON.parse(env.ALLOWED_UIDS) as string[])
+    : null;
+  if (allowed && (allowed.length !== 2 || !allowed.includes(uid)))
     throw fail(403, "아직 연결된 공간이 없어요.");
   const couple = await firestore(
     env,
     `couples/${encodeURIComponent(env.COUPLE_ID)}`,
+    {},
+    idToken,
   );
   const members =
     couple?.fields?.memberIds?.arrayValue?.values?.map((v) => v.stringValue) ||
     [];
   if (
-    members.length !== 2 ||
+    members.length < 1 ||
+    members.length > 2 ||
     !members.includes(uid) ||
-    members.some((id) => !allowed.includes(id))
+    (allowed && members.some((id) => !allowed.includes(id)))
   )
     throw fail(403, "상대방과의 연결을 확인해주세요.");
 }
@@ -185,7 +200,10 @@ export default {
       if (!["GET", "POST", "DELETE"].includes(request.method))
         throw fail(405, "요청 내용을 다시 확인해주세요.");
       const user = await identity(request, env);
-      await membership(user.uid, env);
+      const idToken = user.shortcut
+        ? undefined
+        : request.headers.get("Authorization")!.slice(7);
+      await membership(user.uid, env, idToken);
       if (user.shortcut && url.pathname.includes("/credentials"))
         throw fail(403, "단축어 연결은 로그인한 뒤 변경해주세요.");
       const body = await request.text();
@@ -195,6 +213,7 @@ export default {
         method: request.method,
         headers: {
           "X-Hazel-Uid": user.uid,
+          ...(idToken ? { Authorization: `Bearer ${idToken}` } : {}),
           "Idempotency-Key": request.headers.get("Idempotency-Key") || "",
           "Content-Type": "application/json",
         },
@@ -233,6 +252,7 @@ export class UserGate {
     return this.state.blockConcurrencyWhile(async () => {
       try {
         const uid = request.headers.get("X-Hazel-Uid")!;
+        const idToken = request.headers.get("Authorization")?.slice(7);
         if (!uid) throw fail(401, "먼저 로그인해주세요.");
         const path = new URL(request.url).pathname;
         const minute = Math.floor(Date.now() / 60000);
@@ -321,7 +341,7 @@ export class UserGate {
           await this.state.storage.delete("credential");
           result = { success: true };
         } else if (path === "/v1/availability" && request.method === "GET") {
-          const f = (await firestore(this.env, document))?.fields;
+          const f = (await firestore(this.env, document, {}, idToken))?.fields;
           const until = f?.availableUntil?.stringValue || null;
           result = {
             success: true,
@@ -389,15 +409,34 @@ export class UserGate {
               availableUntil: { nullValue: null },
             };
           } else throw fail(404, "요청한 페이지를 찾지 못했어요.");
-          const mask = new URLSearchParams();
-          for (const name of Object.keys(fields))
-            mask.append("updateMask.fieldPaths", name);
-          // Existing member is required: the API cannot enroll new users or create member profiles.
-          mask.set("currentDocument.exists", "true");
-          await firestore(this.env, `${document}?${mask}`, {
-            method: "PATCH",
-            body: JSON.stringify({ fields }),
-          });
+          const transforms = Object.keys(fields).filter(
+            (name) => name === "serverUpdatedAt" || name === "statusUpdatedAt",
+          );
+          transforms.forEach((name) => delete fields[name]);
+          await firestore(
+            this.env,
+            ":commit",
+            {
+              method: "POST",
+              body: JSON.stringify({
+                writes: [
+                  {
+                    update: {
+                      name: `projects/${this.env.FIREBASE_PROJECT_ID}/databases/(default)/documents/${document}`,
+                      fields,
+                    },
+                    updateMask: { fieldPaths: Object.keys(fields) },
+                    updateTransforms: transforms.map((fieldPath) => ({
+                      fieldPath,
+                      setToServerValue: "REQUEST_TIME",
+                    })),
+                    currentDocument: { exists: true },
+                  },
+                ],
+              }),
+            },
+            idToken,
+          );
           result = {
             success: true,
             data: { updatedAt: timestamp },

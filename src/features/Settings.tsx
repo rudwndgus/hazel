@@ -40,13 +40,13 @@ export function Settings({ close }: { close: () => void }) {
   const [busy, setBusy] = useState(false);
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState("");
+  const [copied, setCopied] = useState(false);
   return (
     <Modal title="설정" close={close}>
       <div className="settings">
         <div className="settings-brand">
           <Leaf size={24} />
           <strong>HAZEL</strong>
-          <small>서로 다른 시간, 같은 일상.</small>
         </div>
         <form
           className="editor"
@@ -215,6 +215,36 @@ export function Settings({ close }: { close: () => void }) {
             {busy ? "저장 중…" : saved ? "저장했어요" : "프로필 저장"}
           </button>
         </form>
+        {!store.demo && (
+          <section className="settings-section">
+            <h3>우리의 연결</h3>
+            <p>
+              {store.data.people.length === 2
+                ? "두 사람이 연결돼 있어요."
+                : "상대방도 같은 주소에서 본인 이메일로 가입하면 연결돼요."}
+            </p>
+            <button
+              className="full-button"
+              onClick={async () => {
+                try {
+                  await navigator.clipboard.writeText(
+                    new URL(
+                      import.meta.env.BASE_URL,
+                      location.origin,
+                    ).toString(),
+                  );
+                  setCopied(true);
+                } catch {
+                  setError(
+                    "주소를 복사하지 못했어요. 주소창의 링크를 공유해주세요.",
+                  );
+                }
+              }}
+            >
+              {copied ? "주소를 복사했어요" : "앱 주소 복사"}
+            </button>
+          </section>
+        )}
         <section className="settings-section">
           <h3>화면</h3>
           <div className="form-row">
@@ -267,12 +297,12 @@ export function Settings({ close }: { close: () => void }) {
             <ShieldCheck size={17} />
             {store.demo
               ? "이 기기에 저장"
-              : `${store.data.people.length}명 연결됨`}
+              : `${store.data.people.length}/2명 연결됨`}
           </p>
           <p className="muted">
             {store.demo
-              ? "일기와 일정은 이 기기에만 저장돼요. 다른 기기와는 공유되지 않으니, 기기를 바꾸기 전에 백업해주세요."
-              : "우리 둘만 일기와 일정을 볼 수 있어요."}
+              ? "메모와 일정은 이 기기에만 저장돼요. 다른 기기와는 공유되지 않으니, 기기를 바꾸기 전에 백업해주세요."
+              : "우리 둘만 메모와 일정을 볼 수 있어요."}
           </p>
           <button
             className="full-button"

@@ -12,6 +12,7 @@ export default defineConfig({
     ? undefined
     : {
         command: "npm run dev -- --port 5173",
+        env: { VITE_LOCAL_ONLY: "true" },
         url: "http://127.0.0.1:5173/hazel/",
         reuseExistingServer: true,
       },

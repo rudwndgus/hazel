@@ -1,7 +1,7 @@
 {
   "name": "hazel",
   "version": "1.0.0",
-  "description": "HAZEL — 서로 다른 시간, 같은 일상",
+  "description": "HAZEL · 두 사람의 노트와 일정",
   "main": "index.js",
   "scripts": {
     "dev": "vite --host 127.0.0.1",

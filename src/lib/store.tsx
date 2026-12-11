@@ -3,12 +3,16 @@ import {
   useContext,
   useEffect,
   useState,
+  useRef,
   type ReactNode,
 } from "react";
 import { initializeApp } from "firebase/app";
 import {
   getAuth,
-  onAuthStateChanged,
+  onIdTokenChanged,
+  createUserWithEmailAndPassword,
+  sendEmailVerification,
+  reload,
   signInWithEmailAndPassword,
   signOut,
   type User,
@@ -23,6 +27,7 @@ import {
   query,
   where,
   getDocs,
+  runTransaction,
   serverTimestamp,
   type Firestore,
 } from "firebase/firestore";
@@ -98,13 +103,16 @@ function readLocal(): LocalData {
   return structuredClone(defaults);
 }
 const env = import.meta.env;
-export const liveConfigured = !!(
-  env.VITE_FIREBASE_API_KEY &&
-  env.VITE_FIREBASE_PROJECT_ID &&
-  env.VITE_FIREBASE_AUTH_DOMAIN &&
-  env.VITE_FIREBASE_APP_ID &&
-  env.VITE_COUPLE_ID
-);
+const localOnly = import.meta.env.DEV && env.VITE_LOCAL_ONLY === "true";
+export const liveConfigured =
+  !localOnly &&
+  !!(
+    env.VITE_FIREBASE_API_KEY &&
+    env.VITE_FIREBASE_PROJECT_ID &&
+    env.VITE_FIREBASE_AUTH_DOMAIN &&
+    env.VITE_FIREBASE_APP_ID &&
+    env.VITE_COUPLE_ID
+  );
 const firebaseApp = liveConfigured
   ? initializeApp({
       apiKey: env.VITE_FIREBASE_API_KEY,
@@ -123,6 +131,11 @@ type ContextValue = {
   demo: boolean;
   user: User | null;
   authReady: boolean;
+  connection: "loading" | "unlinked" | "linked" | "denied";
+  register: (email: string, password: string) => Promise<void>;
+  verifyEmail: () => Promise<void>;
+  refreshIdentity: () => Promise<void>;
+  join: (name: string, city: "New York" | "Seoul") => Promise<void>;
   error: string;
   setError: (v: string) => void;
   login: (email: string, password: string) => Promise<void>;
@@ -139,6 +152,7 @@ type ContextValue = {
 };
 const Context = createContext<ContextValue | null>(null);
 export function Store({ children }: { children: ReactNode }) {
+  const identityKey = useRef("");
   const [local, setLocal] = useState(readLocal);
   const [remote, setRemote] = useState<LocalData>({
     ...defaults,
@@ -147,7 +161,11 @@ export function Store({ children }: { children: ReactNode }) {
     events: [],
   });
   const [user, setUser] = useState<User | null>(null);
-  const [demo, setDemo] = useState(!liveConfigured);
+  const [demo, setDemo] = useState(localOnly);
+  const [connection, setConnection] = useState<
+    "loading" | "unlinked" | "linked" | "denied"
+  >("loading");
+  const [identityEpoch, setIdentityEpoch] = useState(0);
   const [authReady, setAuthReady] = useState(!auth);
   const [error, setError] = useState("");
   const [scope, setScopeState] = useState({
@@ -164,7 +182,13 @@ export function Store({ children }: { children: ReactNode }) {
   }, [local]);
   useEffect(() => {
     if (!auth) return;
-    return onAuthStateChanged(auth, (u) => {
+    return onIdTokenChanged(auth, (u) => {
+      const key = u ? `${u.uid}:${u.emailVerified}` : "signed-out";
+      if (identityKey.current !== key) {
+        identityKey.current = key;
+        setRemote({ ...defaults, people: [], diaries: [], events: [] });
+        setConnection("loading");
+      }
       setUser(u);
       setAuthReady(true);
     });
@@ -175,8 +199,33 @@ export function Store({ children }: { children: ReactNode }) {
     return () => document.removeEventListener("visibilitychange", handler);
   }, []);
   useEffect(() => {
-    if (!user || demo || !db || !visible) return;
-    const unsubscribe = onSnapshot(
+    if (!user || demo || !db || !user.emailVerified) return;
+    setConnection("loading");
+    return onSnapshot(
+      doc(db, root),
+      { includeMetadataChanges: true },
+      (snap) => {
+        if (snap.metadata.hasPendingWrites) return;
+        if (!snap.exists()) {
+          if (snap.metadata.fromCache) return;
+          setConnection("denied");
+          setError("이 공간의 연결 설정을 확인해주세요.");
+          return;
+        }
+        const ids = snap.data().memberIds;
+        setConnection(
+          Array.isArray(ids) && ids.includes(user.uid) ? "linked" : "unlinked",
+        );
+      },
+      () => {
+        setConnection("denied");
+        setError("이 공간에 허용된 이메일인지 확인해주세요.");
+      },
+    );
+  }, [user?.uid, user?.emailVerified, demo, identityEpoch]);
+  useEffect(() => {
+    if (!user || demo || !db || !visible || connection !== "linked") return;
+    return onSnapshot(
       collection(db, `${root}/members`),
       (snap) => {
         if (snap.metadata.hasPendingWrites) return;
@@ -191,16 +240,21 @@ export function Store({ children }: { children: ReactNode }) {
             }) as Person,
         );
         setRemote((old) => ({ ...old, people }));
-        if (!people.some((p) => p.id === user.uid))
-          setError("아직 연결된 공간이 없어요.");
+        if (people.some((p) => p.id === user.uid)) setError("");
       },
-      () =>
-        setError("우리의 공간을 불러오지 못했어요. 잠시 후 다시 시도해주세요."),
+      () => setError("프로필을 불러오지 못했어요. 다시 연결해주세요."),
     );
-    return unsubscribe;
-  }, [user, demo, visible]);
+  }, [user?.uid, demo, visible, connection]);
   useEffect(() => {
-    if (!user || demo || !db || !visible || scope.tab === "window") return;
+    if (
+      !user ||
+      demo ||
+      !db ||
+      !visible ||
+      connection !== "linked" ||
+      scope.tab === "window"
+    )
+      return;
     const monthStart = DateTime.fromISO(`${scope.month}-01`);
     if (scope.tab === "diary")
       return onSnapshot(
@@ -214,7 +268,7 @@ export function Store({ children }: { children: ReactNode }) {
             ...old,
             diaries: snap.docs.map((d) => ({ ...d.data(), id: d.id }) as Diary),
           })),
-        () => setError("일기를 불러오지 못했어요."),
+        () => setError("메모를 불러오지 못했어요."),
       );
     if (scope.tab === "calendar")
       return onSnapshot(
@@ -240,7 +294,7 @@ export function Store({ children }: { children: ReactNode }) {
           })),
         () => setError("일정을 불러오지 못했어요. 잠시 후 다시 시도해주세요."),
       );
-  }, [user, demo, visible, scope]);
+  }, [user?.uid, demo, visible, scope, connection]);
   const data = demo ? local : { ...remote, preferences: local.preferences };
   const me =
     data.people.find((p) => p.id === (demo ? "me" : user?.uid)) ||
@@ -265,6 +319,52 @@ export function Store({ children }: { children: ReactNode }) {
       return;
     }
     assertOnline();
+    if (
+      env.VITE_API_URL &&
+      (safe.activity || typeof safe.callAvailable === "boolean")
+    ) {
+      const path = safe.activity
+        ? "/v1/activity"
+        : safe.callAvailable
+          ? "/v1/availability/on"
+          : "/v1/availability/off";
+      const body = safe.activity
+        ? { status: safe.activity }
+        : safe.callAvailable
+          ? {
+              durationMinutes: safe.availableUntil
+                ? [30, 60, 120].reduce((a, b) =>
+                    Math.abs(
+                      b -
+                        (Date.parse(safe.availableUntil!) - Date.now()) / 60000,
+                    ) <
+                    Math.abs(
+                      a -
+                        (Date.parse(safe.availableUntil!) - Date.now()) / 60000,
+                    )
+                      ? b
+                      : a,
+                  )
+                : 0,
+              message: safe.message ?? me.message,
+            }
+          : {};
+      const response = await fetch(
+        `${env.VITE_API_URL.replace(/\/$/, "")}${path}`,
+        {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${await user!.getIdToken()}`,
+            "Content-Type": "application/json",
+            "Idempotency-Key": crypto.randomUUID(),
+          },
+          body: JSON.stringify(body),
+        },
+      );
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || "저장하지 못했어요.");
+      return;
+    }
     await setDoc(
       doc(db!, `${root}/members/${user!.uid}`),
       {
@@ -277,7 +377,7 @@ export function Store({ children }: { children: ReactNode }) {
   };
   const saveDiary = async (entry: Diary) => {
     if (entry.authorId !== me.id)
-      throw new Error("내 일기만 수정할 수 있어요.");
+      throw new Error("내 메모만 수정할 수 있어요.");
     if (demo) {
       setLocal((old) => ({
         ...old,
@@ -294,7 +394,7 @@ export function Store({ children }: { children: ReactNode }) {
   };
   const removeDiary = async (id: string) => {
     if (data.diaries.find((d) => d.id === id)?.authorId !== me.id)
-      throw new Error("내 일기만 삭제할 수 있어요.");
+      throw new Error("내 메모만 삭제할 수 있어요.");
     if (demo) {
       setLocal((old) => ({
         ...old,
@@ -392,10 +492,76 @@ export function Store({ children }: { children: ReactNode }) {
         demo,
         user,
         authReady,
+        connection,
+        register: async (email, password) => {
+          if (!auth) throw Error("연결 설정을 확인해주세요.");
+          const result = await createUserWithEmailAndPassword(
+            auth,
+            email.trim().toLowerCase(),
+            password,
+          );
+          setDemo(false);
+          await sendEmailVerification(result.user);
+        },
+        verifyEmail: async () => {
+          if (auth?.currentUser) await sendEmailVerification(auth.currentUser);
+        },
+        refreshIdentity: async () => {
+          if (auth?.currentUser) {
+            await reload(auth.currentUser);
+            if (!auth.currentUser.emailVerified)
+              throw Error(
+                "아직 인증이 확인되지 않았어요. 메일의 링크를 열어주세요.",
+              );
+            await auth.currentUser.getIdToken(true);
+            setIdentityEpoch((v) => v + 1);
+          }
+        },
+        join: async (name, city) => {
+          if (!db || !user?.emailVerified)
+            throw Error("이메일 인증을 먼저 완료해주세요.");
+          if (!name.trim() || name.trim().length > 30)
+            throw Error("이름을 30자 이내로 입력해주세요.");
+          await runTransaction(db, async (tx) => {
+            const pairRef = doc(db, root),
+              profileRef = doc(db, `${root}/members/${user.uid}`);
+            const pair = await tx.get(pairRef);
+            if (!pair.exists()) throw Error("아직 공간이 설정되지 않았어요.");
+            const ids = pair.data().memberIds as string[];
+            if (ids.includes(user.uid)) return;
+            if (ids.length >= 2)
+              throw Error("이미 두 사람이 연결된 공간이에요.");
+            const template =
+              city === "Seoul" ? defaults.people[1] : defaults.people[0];
+            const { id: _id, ...profile } = template;
+            void _id;
+            const bindings = pair.data().memberBindings ?? {};
+            const email = user.email!.toLowerCase();
+            if (bindings[email])
+              throw Error("이미 이 이메일로 연결한 계정이 있어요.");
+            tx.update(pairRef, {
+              memberIds: [...ids, user.uid],
+              memberBindings: { ...bindings, [email]: user.uid },
+            });
+            tx.set(profileRef, {
+              ...profile,
+              name: name.trim(),
+              activity: "idle",
+              message: "",
+              statusUpdatedAt: serverTimestamp(),
+              serverUpdatedAt: serverTimestamp(),
+            });
+          });
+        },
         error,
         setError,
         login: async (email, password) => {
-          await signInWithEmailAndPassword(auth!, email, password);
+          if (!auth) throw Error("연결 설정을 확인해주세요.");
+          await signInWithEmailAndPassword(
+            auth,
+            email.trim().toLowerCase(),
+            password,
+          );
           setDemo(false);
         },
         logout: async () => {
@@ -407,7 +573,9 @@ export function Store({ children }: { children: ReactNode }) {
           setRemote({ ...defaults, people: [], diaries: [], events: [] });
           setDemo(false);
         },
-        enterDemo: () => setDemo(true),
+        enterDemo: () => {
+          if (localOnly) setDemo(true);
+        },
         updatePerson,
         setPreferences: (p) =>
           setLocal((old) => ({

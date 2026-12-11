@@ -1,5 +1,7 @@
 # HAZEL Firebase 연결
 
+현재 프로젝트 `hazel-8d9a1`의 이메일 인증·두 사용자 연결 절차는 [실제 연결 안내](LIVE_CONNECTION.md)를 따릅니다. 아래는 최초 연결 준비 시점의 관리자 UID 등록 방식에 대한 참고 문서입니다. 현재 UI는 사전 허용된 두 이메일이 인증 후 각자 프로필을 연결하도록 변경되었습니다.
+
 ## 무료 프로젝트 준비
 
 1. Firebase Console에서 새 프로젝트를 생성하고 **Spark**를 유지합니다. Google Analytics는 이 앱에 필요하지 않습니다.

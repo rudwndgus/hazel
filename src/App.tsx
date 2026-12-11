@@ -14,6 +14,7 @@ import { Window } from "./features/Window";
 import { Diary } from "./features/Diary";
 import { Calendar } from "./features/Calendar";
 import { Settings } from "./features/Settings";
+import { Connection } from "./features/Connection";
 export function App() {
   return (
     <Store>
@@ -25,7 +26,7 @@ function Shell() {
   const store = useStore();
   const { pathname } = useLocation();
   useEffect(() => {
-    window.scrollTo(0, 0);
+    document.querySelector(".app-shell > main")?.scrollTo(0, 0);
   }, [pathname]);
   const [settings, setSettings] = useState(false);
   const [online, setOnline] = useState(navigator.onLine);
@@ -58,31 +59,19 @@ function Shell() {
       </div>
     );
   if (!store.demo && !store.user) return <Login />;
-  if (!store.demo && !store.data.people.some((p) => p.id === store.user?.uid))
-    return (
-      <div className="loading">
-        <Leaf />
-        <strong>HAZEL</strong>
-        <p>{store.error || "우리의 공간에 연결하는 중…"}</p>
-        <button className="text-button" onClick={() => store.logout()}>
-          로그아웃
-        </button>
-        <button className="text-button" onClick={store.enterDemo}>
-          이 기기에서 시작하기
-        </button>
-      </div>
-    );
+  if (
+    !store.demo &&
+    (!store.user?.emailVerified ||
+      store.connection !== "linked" ||
+      !store.data.people.some((p) => p.id === store.user?.uid))
+  )
+    return <Connection />;
   return (
     <>
       <aside className="desktop-note">
         <Leaf size={24} />
         <strong>HAZEL</strong>
         <span>헤이즐</span>
-        <p>
-          멀리 있어도,
-          <br />
-          함께하는 일상.
-        </p>
       </aside>
       <div className="app-shell">
         <header className="app-header">
@@ -126,7 +115,7 @@ function Shell() {
         <nav className="bottom-nav" aria-label="메인 메뉴">
           <NavLink to="/diary">
             <BookOpen />
-            <span>일기</span>
+            <span>노트</span>
           </NavLink>
           <NavLink
             end
@@ -145,14 +134,6 @@ function Shell() {
         </nav>
         {settings && <Settings close={() => setSettings(false)} />}
       </div>
-      <aside className="desktop-verse">
-        <p>
-          너의 아침,
-          <br />
-          나의 밤.
-        </p>
-        <i>서로 다른 시간, 같은 일상.</i>
-      </aside>
     </>
   );
 }
@@ -160,6 +141,7 @@ function Login() {
   const store = useStore();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [register, setRegister] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   return (
@@ -171,7 +153,10 @@ function Login() {
         height="70"
       />
       <h1>HAZEL</h1>
-      <p>서로 다른 시간, 같은 일상.</p>
+      <p>{register ? "계정 만들기" : "이메일로 로그인"}</p>
+      {register && (
+        <small className="muted">초대받은 이메일로 가입해주세요.</small>
+      )}
       <form
         className="editor"
         onSubmit={async (e) => {
@@ -179,9 +164,15 @@ function Login() {
           setBusy(true);
           setError("");
           try {
-            await store.login(email, password);
+            await (register
+              ? store.register(email, password)
+              : store.login(email, password));
           } catch {
-            setError("이메일과 비밀번호를 확인하고 다시 시도해주세요.");
+            setError(
+              register
+                ? "계정을 만들지 못했어요. 이메일과 비밀번호를 확인해주세요."
+                : "이메일과 비밀번호를 확인하고 다시 시도해주세요.",
+            );
           } finally {
             setBusy(false);
           }
@@ -202,7 +193,8 @@ function Login() {
           <input
             type="password"
             required
-            autoComplete="current-password"
+            minLength={register ? 8 : undefined}
+            autoComplete={register ? "new-password" : "current-password"}
             value={password}
             onChange={(e) => setPassword(e.target.value)}
           />
@@ -213,12 +205,21 @@ function Login() {
           </p>
         )}
         <button disabled={busy || !liveConfigured} className="primary">
-          {busy ? "로그인 중…" : "로그인"}
+          {busy ? "연결 중…" : register ? "계정 만들기" : "로그인"}
         </button>
       </form>
-      <button className="text-button" onClick={store.enterDemo}>
-        이 기기에서 시작하기
+      <button
+        className="text-button"
+        onClick={() => {
+          setRegister((v) => !v);
+          setError("");
+        }}
+      >
+        {register ? "이미 계정이 있어요" : "처음이라면 계정 만들기"}
       </button>
+      {!liveConfigured && (
+        <p role="status">지금은 로그인할 수 없어요. 잠시 후 다시 열어주세요.</p>
+      )}
     </div>
   );
 }

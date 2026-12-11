@@ -30,7 +30,11 @@ const symbols: Record<Activity, string> = {
 export function Window() {
   const store = useStore();
   const { me, partner, data, demo } = store;
-  const [room, setRoom] = useState(demo ? "me" : "partner");
+  const [room, setRoom] = useState("me");
+  const partnerReady = demo || data.people.length === 2;
+  useEffect(() => {
+    if (!partnerReady) setRoom("me");
+  }, [partnerReady]);
   const person = room === "me" ? me : partner;
   const [clock, setClock] = useState(DateTime.now());
   const [weather, setWeather] = useState<Weather | null>(null);
@@ -112,12 +116,12 @@ export function Window() {
     theirCall = available(partner, clock.toMillis());
   return (
     <section className="window-page">
-      <div className="window-intro">
-        <p>서로 다른 시간, 같은 일상.</p>
-      </div>
       <div className="dual-clock">
         <Clock person={me} now={clock} format={data.preferences.timeFormat} />
-        <span className="clock-divider">
+        <span
+          className="clock-divider"
+          style={{ visibility: partnerReady ? "visible" : "hidden" }}
+        >
           <Heart size={14} />
           <span>
             {Math.round(
@@ -129,20 +133,26 @@ export function Window() {
             시간 차이
           </span>
         </span>
-        <Clock
-          person={partner}
-          now={clock}
-          format={data.preferences.timeFormat}
-          dayNote={
-            clock.setZone(partner.timezone).toISODate() !==
-            clock.setZone(me.timezone).toISODate()
-              ? clock.setZone(partner.timezone).toISODate()! >
-                clock.setZone(me.timezone).toISODate()!
-                ? "다음 날"
-                : "이전 날"
-              : undefined
-          }
-        />
+        {partnerReady ? (
+          <Clock
+            person={partner}
+            now={clock}
+            format={data.preferences.timeFormat}
+            dayNote={
+              clock.setZone(partner.timezone).toISODate() !==
+              clock.setZone(me.timezone).toISODate()
+                ? clock.setZone(partner.timezone).toISODate()! >
+                  clock.setZone(me.timezone).toISODate()!
+                  ? "다음 날"
+                  : "이전 날"
+                : undefined
+            }
+          />
+        ) : (
+          <div className="city-clock">
+            <span className="muted">상대방 연결 대기</span>
+          </div>
+        )}
       </div>
       <div className="room-toolbar">
         <div className="segmented">
@@ -150,6 +160,7 @@ export function Window() {
             나의 방
           </button>
           <button
+            disabled={!partnerReady}
             aria-pressed={room === "partner"}
             onClick={() => setRoom("partner")}
           >
@@ -177,7 +188,8 @@ export function Window() {
             Math.abs(
               e.changedTouches[0].clientX -
                 Number(e.currentTarget.dataset.touch),
-            ) > 65
+            ) > 65 &&
+            partnerReady
           )
             setRoom(room === "me" ? "partner" : "me");
         }}
@@ -238,20 +250,20 @@ export function Window() {
           <Phone size={18} />
           <div>
             <strong>
-              {demo
+              {demo || !partnerReady
                 ? "아직 연결된 사람이 없어요"
                 : theirCall
                   ? "지금 통화할 수 있어요"
                   : "지금은 통화가 어려워요"}
             </strong>
-            {!demo && (
+            {!demo && partnerReady && (
               <p>
                 {theirCall
                   ? partner.message
                   : "통화가 가능해지면 여기서 확인할 수 있어요."}
               </p>
             )}
-            {!demo && theirCall && partner.availableUntil && (
+            {!demo && partnerReady && theirCall && partner.availableUntil && (
               <small>
                 {DateTime.fromISO(partner.availableUntil)
                   .setZone(me.timezone)

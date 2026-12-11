@@ -49,7 +49,7 @@ export function Diary() {
       id: crypto.randomUUID(),
       authorId: me.id,
       localDate: today(me.timezone),
-      mood: "평온",
+      mood: "",
       title: "",
       content: "",
       createdAt: new Date().toISOString(),
@@ -60,8 +60,12 @@ export function Diary() {
   return (
     <section className="page diary-page">
       <div className="page-heading">
-        <h1>우리의 일기장</h1>
-        <p>오늘 하루를 남겨보세요</p>
+        <h1>우리의 노트</h1>
+        <p>
+          아무거나 적어봐!
+          <br />
+          기억하고 싶은 일도, 메모해둘 것도.
+        </p>
       </div>
       <div className="month-picker">
         <button
@@ -95,7 +99,7 @@ export function Diary() {
       </div>
       <button className="primary write-button" onClick={create}>
         <Plus size={17} />
-        일기 쓰기
+        메모 쓰기
       </button>
       <div className="diary-list">
         {entries.length ? (
@@ -115,7 +119,7 @@ export function Diary() {
               </span>
               <span className="entry-body">
                 <span className="entry-meta">
-                  {entry.authorId === me.id ? me.name : partner.name}의 하루{" "}
+                  {entry.authorId === me.id ? me.name : partner.name}{" "}
                   <span>
                     {moodSymbols[moods.indexOf(entry.mood)]} {entry.mood}
                   </span>
@@ -128,22 +132,18 @@ export function Diary() {
         ) : (
           <div className="empty">
             <BookOpen size={38} strokeWidth={1} />
-            <h3>아직 작성된 일기가 없어요</h3>
-            <p>
-              오늘 하루는 어땠나요?
-              <br />
-              기억하고 싶은 순간을 남겨보세요.
-            </p>
+            <h3>아직 적어둔 메모가 없어요</h3>
+            <p>생각날 때 편하게 남겨두면 돼.</p>
           </div>
         )}
       </div>
       {detail && (
-        <Modal title="일기" close={() => setDetail(null)}>
+        <Modal title="노트" close={() => setDetail(null)}>
           <article className="diary-detail">
             <span className="eyebrow">
               {detail.localDate} ·{" "}
-              {detail.authorId === me.id ? me.name : partner.name} ·{" "}
-              {detail.mood}
+              {detail.authorId === me.id ? me.name : partner.name}
+              {detail.mood && ` · ${detail.mood}`}
             </span>
             <h2>{detail.title}</h2>
             <p>{detail.content}</p>
@@ -161,7 +161,7 @@ export function Diary() {
                 <button
                   className="danger"
                   onClick={async () => {
-                    if (confirm("이 일기를 삭제할까요?"))
+                    if (confirm("이 메모를 삭제할까요?"))
                       try {
                         await store.removeDiary(detail.id);
                         setDetail(null);
@@ -194,16 +194,19 @@ function DiaryEditor({ entry, close }: { entry: Entry; close: () => void }) {
     } catch {}
   }, [draft]);
   return (
-    <Modal title="일기 쓰기" close={close}>
+    <Modal title="메모 쓰기" close={close}>
       <form
         className="editor"
         onSubmit={async (e) => {
           e.preventDefault();
           setBusy(true);
           try {
+            if (!draft.content.trim()) throw new Error("내용을 적어주세요.");
             await store.saveDiary({
               ...draft,
-              title: draft.title.trim(),
+              title:
+                draft.title.trim() ||
+                draft.content.trim().split("\n")[0].slice(0, 120),
               updatedAt: new Date().toISOString(),
             });
             localStorage.removeItem(draftKey);
@@ -225,14 +228,16 @@ function DiaryEditor({ entry, close }: { entry: Entry; close: () => void }) {
           />
         </label>
         <fieldset>
-          <legend>오늘의 기분은 어떤가요?</legend>
+          <legend>지금 기분 (선택)</legend>
           <div className="mood-grid">
             {moods.map((m, i) => (
               <button
                 type="button"
                 key={m}
                 aria-pressed={draft.mood === m}
-                onClick={() => setDraft({ ...draft, mood: m })}
+                onClick={() =>
+                  setDraft({ ...draft, mood: draft.mood === m ? "" : m })
+                }
               >
                 <b>{moodSymbols[i]}</b>
                 {m}
@@ -241,11 +246,10 @@ function DiaryEditor({ entry, close }: { entry: Entry; close: () => void }) {
           </div>
         </fieldset>
         <label>
-          제목
+          제목 (선택)
           <input
-            required
             maxLength={120}
-            placeholder="오늘은 어떤 하루였나요?"
+            placeholder="제목 없이 적어도 돼"
             value={draft.title}
             onChange={(e) => setDraft({ ...draft, title: e.target.value })}
           />
@@ -256,7 +260,7 @@ function DiaryEditor({ entry, close }: { entry: Entry; close: () => void }) {
             required
             rows={9}
             maxLength={20000}
-            placeholder="기억하고 싶은 일을 적어보세요"
+            placeholder="기억하고 싶은 일이나 메모해둘 것, 아무거나 적어봐!"
             value={draft.content}
             onChange={(e) => setDraft({ ...draft, content: e.target.value })}
           />
@@ -268,7 +272,7 @@ function DiaryEditor({ entry, close }: { entry: Entry; close: () => void }) {
           </p>
         )}
         <button disabled={busy} className="primary">
-          {busy ? "저장 중…" : "일기 저장"}
+          {busy ? "저장 중…" : "메모 저장"}
         </button>
       </form>
     </Modal>

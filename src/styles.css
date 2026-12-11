@@ -6,10 +6,10 @@
   font-synthesis: none;
   font-size: 16px;
   color-scheme: light;
-  --canvas: #f0f1ec;
-  --paper: #faf9f5;
-  --surface: #f1f2ec;
-  --surface-raised: #ffffff;
+  --canvas: #d9e1d2;
+  --paper: #eaf0e2;
+  --surface: #e0e8d7;
+  --surface-raised: #f5f7ef;
   --ink: #474b44;
   --muted: #73796e;
   --line: #e0e3da;
@@ -1264,4 +1264,68 @@ html[data-motion="off"] * {
 }
 .page-heading h1 {
   margin-top: 0;
+}
+
+/* Native-style scrolling: only app content and open sheets scroll. */
+html,
+body,
+#root {
+  height: 100%;
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+.app-shell {
+  height: 100dvh;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  padding-bottom: 0;
+  overflow: hidden;
+}
+.app-header {
+  flex-shrink: 0;
+}
+.app-shell > main {
+  min-height: 0;
+  flex: 1;
+  overflow-y: auto;
+  overscroll-behavior: none;
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-y pinch-zoom;
+}
+.app-shell .bottom-nav {
+  position: relative;
+  bottom: auto;
+  left: auto;
+  transform: none;
+  flex-shrink: 0;
+  width: 100%;
+  max-width: none;
+}
+.sheet,
+.sheet-inner {
+  overscroll-behavior: none;
+}
+.login-page,
+.loading {
+  height: 100dvh;
+  overflow-y: auto;
+  overscroll-behavior: none;
+  justify-content: flex-start;
+}
+.login-page > img,
+.connection-page > svg:first-child {
+  margin-top: auto;
+}
+.login-page > :last-child {
+  margin-bottom: auto;
+}
+.app-shell .bottom-nav {
+  background: var(--paper);
+}
+.sheet {
+  touch-action: pan-y pinch-zoom;
+}
+.dual-clock {
+  margin-top: 18px;
 }

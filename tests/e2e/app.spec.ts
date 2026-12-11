@@ -17,7 +17,7 @@ test("mobile room, all ten statuses, independent availability and refresh", asyn
   page.on("pageerror", (e) => errors.push(e.message));
   await expect(page.getByRole("link", { name: "HAZEL 창문 홈" })).toBeVisible();
   await expect(page.getByRole("navigation").getByRole("link")).toHaveText([
-    "일기",
+    "노트",
     "창문",
     "달력",
   ]);
@@ -51,28 +51,73 @@ test("mobile room, all ten statuses, independent availability and refresh", asyn
   expect(errors).toEqual([]);
 });
 test("diary CRUD, local draft and author permissions", async ({ page }) => {
-  await page.getByRole("link", { name: "일기", exact: true }).click();
-  await page.getByRole("button", { name: "일기 쓰기" }).click();
-  await page.getByLabel("제목", { exact: true }).fill("우리의 작은 하루");
+  await page.getByRole("link", { name: "노트", exact: true }).click();
+  await page.getByRole("button", { name: "메모 쓰기" }).click();
+  await page
+    .getByLabel("제목 (선택)", { exact: true })
+    .fill("우리의 작은 하루");
   await page.getByLabel("내용", { exact: true }).fill("멀리서도 함께한 시간.");
   await page.getByRole("button", { name: "닫기", exact: true }).click();
-  await page.getByRole("button", { name: "일기 쓰기" }).click();
-  await expect(page.getByLabel("제목", { exact: true })).toHaveValue(
+  await page.getByRole("button", { name: "메모 쓰기" }).click();
+  await expect(page.getByLabel("제목 (선택)", { exact: true })).toHaveValue(
     "우리의 작은 하루",
   );
-  await page.getByRole("button", { name: "일기 저장" }).click();
+  await page.getByRole("button", { name: "메모 저장" }).click();
   await page.reload();
   await page.getByRole("button", { name: /우리의 작은 하루/ }).click();
   await expect(
     page.getByRole("dialog").getByText("멀리서도 함께한 시간."),
   ).toBeVisible();
   await page.getByRole("button", { name: "수정", exact: true }).click();
-  await page.getByLabel("제목", { exact: true }).fill("수정한 하루");
-  await page.getByRole("button", { name: "일기 저장" }).click();
+  await page.getByLabel("제목 (선택)", { exact: true }).fill("수정한 하루");
+  await page.getByRole("button", { name: "메모 저장" }).click();
   await page.getByRole("button", { name: /수정한 하루/ }).click();
   page.once("dialog", (d) => d.accept());
   await page.getByRole("button", { name: "삭제", exact: true }).click();
-  await expect(page.getByText("아직 작성된 일기가 없어요")).toBeVisible();
+  await expect(page.getByText("아직 적어둔 메모가 없어요")).toBeVisible();
+});
+test("a quick note needs neither a title nor a mood", async ({ page }) => {
+  await page.getByRole("link", { name: "노트", exact: true }).click();
+  await page.getByRole("button", { name: "메모 쓰기", exact: true }).click();
+  await page
+    .getByLabel("내용", { exact: true })
+    .fill("내일 챙길 것\n충전기와 우산");
+  await page.getByRole("button", { name: "메모 저장", exact: true }).click();
+  await expect(
+    page.getByRole("button", { name: /내일 챙길 것/ }),
+  ).toBeVisible();
+  await page.reload();
+  await page.getByRole("button", { name: /내일 챙길 것/ }).click();
+  await expect(
+    page.getByRole("dialog").getByText("내일 챙길 것\n충전기와 우산"),
+  ).toBeVisible();
+});
+test("app scrolling stops at both ends and keeps browser chrome fixed", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 375, height: 600 });
+  const main = page.locator(".app-shell > main");
+  await main.hover();
+  await page.mouse.wheel(0, 5000);
+  await expect
+    .poll(() =>
+      main.evaluate(
+        (node) =>
+          Math.abs(node.scrollTop - (node.scrollHeight - node.clientHeight)) <
+          2,
+      ),
+    )
+    .toBe(true);
+  await page.mouse.wheel(0, 5000);
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
+  await page.mouse.wheel(0, -5000);
+  await expect.poll(() => main.evaluate((node) => node.scrollTop)).toBe(0);
+  await page.mouse.wheel(0, -5000);
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
+  await expect(page.getByText("서로 다른 시간, 같은 일상.")).toHaveCount(0);
+  const top = await page.locator(".dual-clock").boundingBox();
+  const header = await page.locator(".app-header").boundingBox();
+  expect(top!.y - (header!.y + header!.height)).toBeLessThanOrEqual(24);
 });
 test("calendar creates a shared all-day event and exports backup", async ({
   page,
@@ -113,7 +158,7 @@ test("screenshots and no horizontal overflow at supported mobile sizes", async (
     path: "docs/screenshots/hazel-mobile.png",
     fullPage: false,
   });
-  await page.getByRole("link", { name: "일기", exact: true }).click();
+  await page.getByRole("link", { name: "노트", exact: true }).click();
   await page.screenshot({
     path: "docs/screenshots/diary-mobile.png",
     fullPage: false,
@@ -157,9 +202,9 @@ test("clear Korean copy across pages and sheets", async ({ page }) => {
     fullPage: false,
   });
   await page.getByRole("button", { name: "닫기", exact: true }).click();
-  await page.getByRole("link", { name: "일기", exact: true }).click();
+  await page.getByRole("link", { name: "노트", exact: true }).click();
   await audit();
-  await page.getByRole("button", { name: "일기 쓰기", exact: true }).click();
+  await page.getByRole("button", { name: "메모 쓰기", exact: true }).click();
   await audit();
   await page.screenshot({
     path: "docs/screenshots/diary-editor-mobile.png",

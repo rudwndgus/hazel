@@ -1,5 +1,7 @@
 # HAZEL 단축어 API 연결 준비
 
+일반 앱용 Worker는 현재 `https://hazel-api.jh122975.workers.dev`에 배포했습니다. Firebase ID 토큰을 사용해 본인의 Firestore 권한으로 상태를 변경하도록 연결했습니다. [현재 연결 상태](LIVE_CONNECTION.md)를 먼저 확인해주세요. 아래 내용 중 관리자 키는 단축어 전용 기능에만 해당하며, 일반 앱 동작을 위해 만들 필요가 없습니다.
+
 현재 Worker 소스는 포함되어 있지만 배포되지 않았습니다. 푸시 발송은 구현되어 있지 않습니다. `/health` 및 상태 변경 응답도 `not-configured`로 표시합니다. 통화 가능 데이터 저장과 알림 발송을 구분합니다.
 
 1. Cloudflare 계정을 만들고 Workers **Free**를 선택합니다. 카드나 유료 구독은 필요하지 않습니다.
