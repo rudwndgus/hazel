@@ -1,38 +1,38 @@
-# HAZEL 단축어 API 연결 준비
+# HAZEL Cloudflare 연결
 
-일반 앱용 Worker는 현재 `https://hazel-api.jh122975.workers.dev`에 배포했습니다. Firebase ID 토큰을 사용해 본인의 Firestore 권한으로 상태를 변경하도록 연결했습니다. [현재 연결 상태](LIVE_CONNECTION.md)를 먼저 확인해주세요. 아래 내용 중 관리자 키는 단축어 전용 기능에만 해당하며, 일반 앱 동작을 위해 만들 필요가 없습니다.
+Worker는 `https://hazel-api.jh122975.workers.dev`에 배포합니다. Workers Free와 SQLite Durable Objects만 사용합니다. 유료 구독이나 결제 설정을 켜지 않습니다.
 
-현재 Worker 소스는 포함되어 있지만 배포되지 않았습니다. 푸시 발송은 구현되어 있지 않습니다. `/health` 및 상태 변경 응답도 `not-configured`로 표시합니다. 통화 가능 데이터 저장과 알림 발송을 구분합니다.
+## 서버 권한
 
-1. Cloudflare 계정을 만들고 Workers **Free**를 선택합니다. 카드나 유료 구독은 필요하지 않습니다.
-2. `worker/wrangler.toml`의 공개 설정을 본인의 Spark project ID, couple ID, 정확히 두 사용자 UID, 프론트엔드 origin으로 변경합니다. origin은 경로 없는 `https://rudwndgus.github.io`입니다.
-3. Firebase 프로젝트에서 최소한의 Firestore 접근 권한을 가진 서비스 계정을 준비합니다. 서버 자격 증명은 클라이언트 규칙을 우회하므로 Worker는 별도로 두 UID와 커플 멤버십을 확인합니다.
-4. 개인키는 비밀 관리에만 넣습니다. 채팅·GitHub·`.env.example`에 넣지 마세요.
+초대 생성·수락·멤버십 변경은 서버 전용입니다. Firebase CLI 관리자 인증을 완료한 뒤 프로젝트의 Firestore 데이터 접근용 서비스 계정을 설정하고 다음 값을 **Cloudflare Secrets**로 전달합니다.
+
+```text
+FIREBASE_CLIENT_EMAIL
+FIREBASE_PRIVATE_KEY
+```
+
+서비스 계정은 `hazel-8d9a1` 프로젝트의 `roles/datastore.user` 등 필요한 데이터 권한만 갖도록 설정합니다. 사용자 이메일·비밀번호와 다른 서버 자격 증명이며, 프론트엔드나 GitHub에 넣지 않습니다. 서버는 ID 토큰의 프로젝트/서명/만료/이메일 인증 상태를 확인하고, 요청 UID의 공간 매핑과 멤버십을 별도로 검증합니다.
 
 ```sh
 npx wrangler login
-npx wrangler secret put FIREBASE_CLIENT_EMAIL --config worker/wrangler.toml
-npx wrangler secret put FIREBASE_PRIVATE_KEY --config worker/wrangler.toml
 npm run check:worker
 npx wrangler deploy --config worker/wrangler.toml
 ```
 
-서비스 계정 키를 만들 수 없는 조직 정책이라면 조직 정책을 우회하지 말고 API 연결을 보류하세요. 이 배포로 Firebase Blaze나 유료 Cloudflare 플랜을 켜지 않습니다. Durable Object는 Free에서 사용할 수 있는 SQLite 클래스를 지정합니다.
+현재 Cloudflare 로그인은 확인됐습니다. Firebase 관리자 로그인과 서버 자격 증명 연결은 아직 필요합니다. `/health`의 `storageReady`가 false인 동안에는 공간 생성과 초대 수락을 성공으로 표시하지 않습니다. 푸시 알림은 별도 미연결 기능입니다.
 
-## API 범위
+## API
 
-- `POST /v1/activity`: `{ "status": "eating" }`
-- `POST /v1/availability/on`: `{ "durationMinutes": 60, "message": "통화 가능해!" }`
+- `POST /v1/spaces`: `{ "name": "나", "city": "Seoul" }` — 새 공간과 초대 생성
+- `POST /v1/invites`: `{}` — 이전 초대를 무효화하고 새 코드 생성
+- `POST /v1/invites/accept`: `{ "name": "너", "city": "New York", "code": "전달받은 코드" }` — 초대 수락
+- `POST /v1/activity`: `{ "status": "working" }`
+- `POST /v1/availability/on`: `{ "durationMinutes": 60, "message": "통화할 수 있어" }`
 - `POST /v1/availability/off`: `{}`
-- `GET /v1/availability`: 본인의 유효한 상태만 조회
-- `POST /v1/shortcuts/credentials`: Firebase ID 토큰으로 전용 토큰 발급/재발급
-- `DELETE /v1/shortcuts/credentials`: Firebase ID 토큰으로 전용 토큰 폐기
-- `GET /health`
+- `GET /v1/availability`
 
-단축어 토큰은 SHA-256 해시만 Firestore에 저장하고 90일 뒤 만료됩니다. 사용자별 한 개의 활성 토큰만 유지하며 재발급 시 이전 토큰을 폐기합니다. 단축어는 토큰 관리나 일기·일정 조회 권한을 갖지 않습니다. 프로필 생성과 다른 사용자의 UID 지정도 허용하지 않습니다.
+인증 헤더는 Firebase ID 토큰입니다. POST에는 UUID 형식의 `Idempotency-Key`를 보냅니다. 단축어 전용 토큰은 자신의 활동/통화 가능 정보만 다룰 수 있으며, 공간이나 초대를 만들거나 수락할 수 없습니다.
 
-상태 변경 POST에는 `Idempotency-Key` 헤더가 필요합니다. 16~100자 영문/숫자/밑줄/하이픈으로 생성한 UUID를 쓰세요. 동일 요청을 재시도할 때 키와 JSON을 그대로 유지합니다. 다른 내용으로 같은 키를 쓰면 409를 반환합니다. UID당 분당 20회 제한이며 최대 최근 100건, 24시간의 응답만 보관합니다. 만료된 키를 다시 사용하면 새 요청으로 취급합니다.
+멤버십 API는 고정 이메일·UID 목록·Couple ID를 사용하지 않습니다. 서버가 생성한 `userSpaces/{uid}`와 `couples/{id}`로 권한을 확인합니다. 만료·일회성·동시 요청 처리는 [연결 구조](LIVE_CONNECTION.md)를 참고합니다.
 
-## 남은 작업
-
-실제 계정 배포, 서버 통합 테스트, 설정 화면에서 ID 토큰을 이용한 발급 UI, Web Push/FCM의 구독·서버 발송·중복 방지·구독 폐기·로그아웃 처리, iOS 기기 검증이 필요합니다. 현재 UI에는 작동하지 않는 토큰 발급 버튼이나 가짜 성공 메시지를 넣지 않았습니다. 무료 정책과 iOS 지원을 확인한 뒤 푸시를 별도 단계로 연결해야 합니다.
+초대 발급 응답의 원본 코드는 멱등 캐시에 넣지 않습니다. 응답을 잃어버린 경우 서버가 저장한 코드 해시를 복구하는 대신, 본인이 앱에서 새 코드를 발급합니다.

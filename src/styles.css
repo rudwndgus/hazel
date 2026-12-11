@@ -1329,3 +1329,73 @@ body,
 .dual-clock {
   margin-top: 18px;
 }
+.connection-page {
+  gap: 18px;
+}
+.connection-page h2 {
+  font-size: 1.15rem;
+  font-weight: 500;
+}
+.connection-page > p {
+  text-align: center;
+  line-height: 1.9;
+  font-size: 0.875rem;
+}
+.connection-page .editor,
+.connection-options {
+  width: 100%;
+}
+.connection-options {
+  display: grid;
+  gap: 14px;
+  margin: 10px 0;
+}
+.connection-options button,
+.connection-page > .primary {
+  min-height: 48px;
+  width: 100%;
+}
+.connection-back {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  align-self: flex-start;
+  font-size: 0.875rem;
+  color: var(--muted);
+}
+.invitation-panel {
+  width: 100%;
+  border: 1px solid var(--sage-border);
+  background: var(--surface);
+  padding: 20px 16px;
+  border-radius: 12px;
+  display: grid;
+  gap: 16px;
+  text-align: center;
+}
+.invitation-panel code {
+  font:
+    600 0.95rem "DM Sans",
+    monospace;
+  letter-spacing: 0.5px;
+  overflow-wrap: anywhere;
+  color: var(--ink);
+}
+.invitation-panel p {
+  font-size: 0.75rem;
+  line-height: 1.8;
+  color: var(--muted);
+}
+.invite-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.invite-actions button {
+  font-size: 0.8rem;
+}
+.connection-message {
+  padding: 12px;
+  border-radius: 6px;
+  background: var(--sage-soft);
+}

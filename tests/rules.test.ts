@@ -14,7 +14,6 @@ import {
   deleteDoc,
   serverTimestamp,
   Timestamp,
-  writeBatch,
   onSnapshot,
 } from "firebase/firestore";
 const enabled = !!process.env.FIRESTORE_EMULATOR_HOST;
@@ -80,11 +79,6 @@ describe.skipIf(!enabled)("Firestore access boundaries", () => {
       const db = ctx.firestore();
       await setDoc(doc(db, "couples/pair"), {
         memberIds: ["alice", "bob"],
-        memberEmails: ["alice@example.test", "bob@example.test"],
-        memberBindings: {
-          "alice@example.test": "alice",
-          "bob@example.test": "bob",
-        },
       });
       await setDoc(doc(db, "couples/pair/members/alice"), profile);
       await setDoc(doc(db, "couples/pair/members/bob"), profile);
@@ -245,102 +239,24 @@ describe.skipIf(!enabled)("Firestore access boundaries", () => {
     );
     await assertFails(getDoc(doc(db, "pushSubscriptions/test")));
   });
-  it("requires a verified invited email and atomically creates exactly two bound profiles", async () => {
-    const space = "couples/join-test";
-    await env.withSecurityRulesDisabled((ctx) =>
-      setDoc(doc(ctx.firestore(), space), {
-        memberEmails: ["first@example.test", "second@example.test"],
-        memberIds: [],
-        memberBindings: {},
-      }),
+  it("reserves invitations and connection changes for the server", async () => {
+    const db = env
+      .authenticatedContext("alice", { email_verified: true })
+      .firestore();
+    await assertFails(
+      setDoc(doc(db, "userSpaces/alice"), { coupleId: "forged" }),
     );
-    const first = env
-      .authenticatedContext("first", {
-        email: "first@example.test",
-        email_verified: true,
-      })
-      .firestore();
-    const second = env
-      .authenticatedContext("second", {
-        email: "second@example.test",
-        email_verified: true,
-      })
-      .firestore();
-    const outsider = env
-      .authenticatedContext("third", {
-        email: "third@example.test",
-        email_verified: true,
-      })
-      .firestore();
+    await assertFails(
+      setDoc(doc(db, "invitations/forged"), { coupleId: "pair" }),
+    );
+    await assertFails(getDoc(doc(db, "invitations/known-code-hash")));
+    await assertFails(
+      updateDoc(doc(db, "couples/pair"), { memberIds: ["alice", "mallory"] }),
+    );
     const unverified = env
-      .authenticatedContext("first-unverified", {
-        email: "first@example.test",
-        email_verified: false,
-      })
+      .authenticatedContext("alice", { email_verified: false })
       .firestore();
-    await assertSucceeds(getDoc(doc(first, space)));
-    await assertFails(getDoc(doc(outsider, space)));
-    await assertFails(getDoc(doc(unverified, space)));
-    await assertFails(getDoc(doc(first, space + "/diaries/private")));
-    await assertFails(
-      updateDoc(doc(first, space), {
-        memberIds: ["first"],
-        memberBindings: { "first@example.test": "first" },
-      }),
-    );
-    const batch = writeBatch(first);
-    batch.update(doc(first, space), {
-      memberIds: ["first"],
-      memberBindings: { "first@example.test": "first" },
-    });
-    batch.set(doc(first, space + "/members/first"), {
-      ...profile,
-      statusUpdatedAt: serverTimestamp(),
-      serverUpdatedAt: serverTimestamp(),
-    });
-    await assertSucceeds(batch.commit());
-    const duplicate = env
-      .authenticatedContext("duplicate", {
-        email: "first@example.test",
-        email_verified: true,
-      })
-      .firestore();
-    const dupe = writeBatch(duplicate);
-    dupe.update(doc(duplicate, space), {
-      memberIds: ["first", "duplicate"],
-      memberBindings: { "first@example.test": "duplicate" },
-    });
-    dupe.set(doc(duplicate, space + "/members/duplicate"), {
-      ...profile,
-      statusUpdatedAt: serverTimestamp(),
-      serverUpdatedAt: serverTimestamp(),
-    });
-    await assertFails(dupe.commit());
-    const next = writeBatch(second);
-    next.update(doc(second, space), {
-      memberIds: ["first", "second"],
-      memberBindings: {
-        "first@example.test": "first",
-        "second@example.test": "second",
-      },
-    });
-    next.set(doc(second, space + "/members/second"), {
-      ...profile,
-      statusUpdatedAt: serverTimestamp(),
-      serverUpdatedAt: serverTimestamp(),
-    });
-    await assertSucceeds(next.commit());
-    await assertFails(
-      updateDoc(doc(first, space), { memberIds: ["first", "second", "third"] }),
-    );
-    await assertFails(
-      updateDoc(doc(second, space), {
-        memberBindings: {
-          "first@example.test": "second",
-          "second@example.test": "first",
-        },
-      }),
-    );
+    await assertFails(getDoc(doc(unverified, "couples/pair/members/alice")));
   });
   it("streams status and notes from one member to the other", async () => {
     const a = env

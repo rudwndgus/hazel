@@ -10,7 +10,7 @@
     "preview": "vite preview --host 127.0.0.1",
     "test:e2e": "playwright test",
     "check:worker": "tsc -p worker/tsconfig.json",
-    "test:rules": "npx firebase-tools@15.39.0 emulators:exec --only firestore --project demo-hazel \"vitest run tests/rules.test.ts\"",
+    "test:rules": "npx firebase-tools@15.39.0 emulators:exec --only firestore --project demo-hazel \"vitest run tests/rules.test.ts tests/spaces.test.ts\"",
     "format": "prettier --write src tests worker/src"
   },
   "keywords": [],

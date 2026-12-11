@@ -12,6 +12,7 @@ import {
   onIdTokenChanged,
   createUserWithEmailAndPassword,
   sendEmailVerification,
+  sendPasswordResetEmail,
   reload,
   signInWithEmailAndPassword,
   signOut,
@@ -27,7 +28,6 @@ import {
   query,
   where,
   getDocs,
-  runTransaction,
   serverTimestamp,
   type Firestore,
 } from "firebase/firestore";
@@ -110,8 +110,7 @@ export const liveConfigured =
     env.VITE_FIREBASE_API_KEY &&
     env.VITE_FIREBASE_PROJECT_ID &&
     env.VITE_FIREBASE_AUTH_DOMAIN &&
-    env.VITE_FIREBASE_APP_ID &&
-    env.VITE_COUPLE_ID
+    env.VITE_FIREBASE_APP_ID
   );
 const firebaseApp = liveConfigured
   ? initializeApp({
@@ -123,7 +122,7 @@ const firebaseApp = liveConfigured
   : null;
 const auth = firebaseApp ? getAuth(firebaseApp) : null;
 const db: Firestore | null = firebaseApp ? getFirestore(firebaseApp) : null;
-const root = `couples/${env.VITE_COUPLE_ID}`;
+export type InviteData = { code: string; expiresAt: string };
 type ContextValue = {
   data: LocalData;
   me: Person;
@@ -131,11 +130,20 @@ type ContextValue = {
   demo: boolean;
   user: User | null;
   authReady: boolean;
-  connection: "loading" | "unlinked" | "linked" | "denied";
+  connection: "loading" | "unlinked" | "waiting" | "linked" | "denied";
+  coupleId: string | null;
+  invite: InviteData | null;
   register: (email: string, password: string) => Promise<void>;
+  resetPassword: (email: string) => Promise<void>;
   verifyEmail: () => Promise<void>;
   refreshIdentity: () => Promise<void>;
-  join: (name: string, city: "New York" | "Seoul") => Promise<void>;
+  createSpace: (name: string, city: "New York" | "Seoul") => Promise<void>;
+  acceptInvite: (
+    code: string,
+    name: string,
+    city: "New York" | "Seoul",
+  ) => Promise<void>;
+  regenerateInvite: () => Promise<void>;
   error: string;
   setError: (v: string) => void;
   login: (email: string, password: string) => Promise<void>;
@@ -163,8 +171,11 @@ export function Store({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [demo, setDemo] = useState(localOnly);
   const [connection, setConnection] = useState<
-    "loading" | "unlinked" | "linked" | "denied"
+    "loading" | "unlinked" | "waiting" | "linked" | "denied"
   >("loading");
+  const [coupleId, setCoupleId] = useState<string | null>(null);
+  const [invite, setInvite] = useState<InviteData | null>(null);
+  const root = coupleId ? `couples/${coupleId}` : null;
   const [identityEpoch, setIdentityEpoch] = useState(0);
   const [authReady, setAuthReady] = useState(!auth);
   const [error, setError] = useState("");
@@ -188,6 +199,8 @@ export function Store({ children }: { children: ReactNode }) {
         identityKey.current = key;
         setRemote({ ...defaults, people: [], diaries: [], events: [] });
         setConnection("loading");
+        setCoupleId(null);
+        setInvite(null);
       }
       setUser(u);
       setAuthReady(true);
@@ -201,30 +214,82 @@ export function Store({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!user || demo || !db || !user.emailVerified) return;
     setConnection("loading");
+    try {
+      const saved = JSON.parse(
+        sessionStorage.getItem("hazel-invite:" + user.uid) || "null",
+      );
+      if (saved?.code && saved?.expiresAt) setInvite(saved);
+    } catch {}
+    return onSnapshot(
+      doc(db, "userSpaces", user.uid),
+      { includeMetadataChanges: true },
+      (snap) => {
+        if (snap.metadata.hasPendingWrites) return;
+        if (!snap.exists()) {
+          if (!snap.metadata.fromCache) {
+            setCoupleId(null);
+            setConnection("unlinked");
+          }
+          return;
+        }
+        const id = snap.data().coupleId;
+        if (typeof id !== "string" || !/^[a-f0-9]{32}$/.test(id)) {
+          setConnection("denied");
+          setError("연결된 공간을 확인하지 못했어요.");
+          return;
+        }
+        setCoupleId(id);
+      },
+      () => {
+        setConnection("denied");
+        setError("연결을 확인하지 못했어요. 잠시 후 다시 시도해주세요.");
+      },
+    );
+  }, [user?.uid, user?.emailVerified, demo, identityEpoch]);
+  useEffect(() => {
+    if (!user || demo || !db || !root) return;
     return onSnapshot(
       doc(db, root),
       { includeMetadataChanges: true },
       (snap) => {
         if (snap.metadata.hasPendingWrites) return;
         if (!snap.exists()) {
-          if (snap.metadata.fromCache) return;
-          setConnection("denied");
-          setError("이 공간의 연결 설정을 확인해주세요.");
+          if (!snap.metadata.fromCache) {
+            setConnection("denied");
+            setError("연결된 공간을 찾지 못했어요.");
+          }
           return;
         }
         const ids = snap.data().memberIds;
-        setConnection(
-          Array.isArray(ids) && ids.includes(user.uid) ? "linked" : "unlinked",
-        );
+        if (
+          !Array.isArray(ids) ||
+          !ids.includes(user.uid) ||
+          ids.length > 2 ||
+          ids.length < 1
+        ) {
+          setConnection("denied");
+          setError("이 공간에 접근할 수 없어요.");
+          return;
+        }
+        setConnection(ids.length === 2 ? "linked" : "waiting");
+        setError("");
       },
       () => {
         setConnection("denied");
-        setError("이 공간에 허용된 이메일인지 확인해주세요.");
+        setError("연결을 확인하지 못했어요. 다시 로그인해주세요.");
       },
     );
-  }, [user?.uid, user?.emailVerified, demo, identityEpoch]);
+  }, [user?.uid, demo, root, identityEpoch]);
   useEffect(() => {
-    if (!user || demo || !db || !visible || connection !== "linked") return;
+    if (
+      !user ||
+      demo ||
+      !db ||
+      !root ||
+      !visible ||
+      !["linked", "waiting"].includes(connection)
+    )
+      return;
     return onSnapshot(
       collection(db, `${root}/members`),
       (snap) => {
@@ -244,12 +309,13 @@ export function Store({ children }: { children: ReactNode }) {
       },
       () => setError("프로필을 불러오지 못했어요. 다시 연결해주세요."),
     );
-  }, [user?.uid, demo, visible, connection]);
+  }, [user?.uid, demo, visible, connection, root]);
   useEffect(() => {
     if (
       !user ||
       demo ||
       !db ||
+      !root ||
       !visible ||
       connection !== "linked" ||
       scope.tab === "window"
@@ -294,7 +360,7 @@ export function Store({ children }: { children: ReactNode }) {
           })),
         () => setError("일정을 불러오지 못했어요. 잠시 후 다시 시도해주세요."),
       );
-  }, [user?.uid, demo, visible, scope, connection]);
+  }, [user?.uid, demo, visible, scope, connection, root]);
   const data = demo ? local : { ...remote, preferences: local.preferences };
   const me =
     data.people.find((p) => p.id === (demo ? "me" : user?.uid)) ||
@@ -305,7 +371,7 @@ export function Store({ children }: { children: ReactNode }) {
   };
   const assertOnline = () => {
     if (!navigator.onLine) throw new Error("인터넷 연결을 확인해주세요.");
-    if (!user || !remote.people.some((p) => p.id === user.uid))
+    if (!user || !coupleId || !remote.people.some((p) => p.id === user.uid))
       throw new Error("상대방과의 연결을 확인해주세요.");
   };
   const updatePerson = async (patch: Partial<Person>) => {
@@ -388,7 +454,7 @@ export function Store({ children }: { children: ReactNode }) {
     assertOnline();
     await setDoc(doc(db!, `${root}/diaries/${entry.id}`), {
       ...entry,
-      coupleId: env.VITE_COUPLE_ID,
+      coupleId: coupleId!,
       serverUpdatedAt: serverTimestamp(),
     });
   };
@@ -423,7 +489,7 @@ export function Store({ children }: { children: ReactNode }) {
     assertOnline();
     await setDoc(doc(db!, `${root}/events/${entry.id}`), {
       ...entry,
-      coupleId: env.VITE_COUPLE_ID,
+      coupleId: coupleId!,
       serverUpdatedAt: serverTimestamp(),
     });
   };
@@ -483,6 +549,38 @@ export function Store({ children }: { children: ReactNode }) {
     a.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
+  async function callApi(path: string, body: Record<string, unknown>) {
+    if (!auth?.currentUser?.emailVerified)
+      throw Error("이메일 인증을 먼저 완료해주세요.");
+    if (!env.VITE_API_URL)
+      throw Error("지금은 연결할 수 없어요. 잠시 후 다시 시도해주세요.");
+    const response = await fetch(env.VITE_API_URL.replace(/\/$/, "") + path, {
+      method: "POST",
+      headers: {
+        Authorization: "Bearer " + (await auth.currentUser.getIdToken()),
+        "Content-Type": "application/json",
+        "Idempotency-Key": crypto.randomUUID(),
+      },
+      body: JSON.stringify(body),
+    });
+    const result = await response.json();
+    if (!response.ok)
+      throw Error(result.error || "연결하지 못했어요. 다시 시도해주세요.");
+    return result.data;
+  }
+  function rememberInvite(value: InviteData | null) {
+    if (auth?.currentUser?.uid !== user?.uid) return;
+    if (value?.code && value?.expiresAt) {
+      setInvite(value);
+      sessionStorage.setItem(
+        "hazel-invite:" + user!.uid,
+        JSON.stringify(value),
+      );
+    } else {
+      setInvite(null);
+      sessionStorage.removeItem("hazel-invite:" + user!.uid);
+    }
+  }
   return (
     <Context.Provider
       value={{
@@ -493,6 +591,8 @@ export function Store({ children }: { children: ReactNode }) {
         user,
         authReady,
         connection,
+        coupleId,
+        invite,
         register: async (email, password) => {
           if (!auth) throw Error("연결 설정을 확인해주세요.");
           const result = await createUserWithEmailAndPassword(
@@ -502,6 +602,11 @@ export function Store({ children }: { children: ReactNode }) {
           );
           setDemo(false);
           await sendEmailVerification(result.user);
+        },
+        resetPassword: async (email) => {
+          if (!auth) throw Error("지금은 연결할 수 없어요.");
+          if (!email.trim()) throw Error("이메일을 먼저 입력해주세요.");
+          await sendPasswordResetEmail(auth, email.trim().toLowerCase());
         },
         verifyEmail: async () => {
           if (auth?.currentUser) await sendEmailVerification(auth.currentUser);
@@ -517,41 +622,16 @@ export function Store({ children }: { children: ReactNode }) {
             setIdentityEpoch((v) => v + 1);
           }
         },
-        join: async (name, city) => {
-          if (!db || !user?.emailVerified)
-            throw Error("이메일 인증을 먼저 완료해주세요.");
-          if (!name.trim() || name.trim().length > 30)
-            throw Error("이름을 30자 이내로 입력해주세요.");
-          await runTransaction(db, async (tx) => {
-            const pairRef = doc(db, root),
-              profileRef = doc(db, `${root}/members/${user.uid}`);
-            const pair = await tx.get(pairRef);
-            if (!pair.exists()) throw Error("아직 공간이 설정되지 않았어요.");
-            const ids = pair.data().memberIds as string[];
-            if (ids.includes(user.uid)) return;
-            if (ids.length >= 2)
-              throw Error("이미 두 사람이 연결된 공간이에요.");
-            const template =
-              city === "Seoul" ? defaults.people[1] : defaults.people[0];
-            const { id: _id, ...profile } = template;
-            void _id;
-            const bindings = pair.data().memberBindings ?? {};
-            const email = user.email!.toLowerCase();
-            if (bindings[email])
-              throw Error("이미 이 이메일로 연결한 계정이 있어요.");
-            tx.update(pairRef, {
-              memberIds: [...ids, user.uid],
-              memberBindings: { ...bindings, [email]: user.uid },
-            });
-            tx.set(profileRef, {
-              ...profile,
-              name: name.trim(),
-              activity: "idle",
-              message: "",
-              statusUpdatedAt: serverTimestamp(),
-              serverUpdatedAt: serverTimestamp(),
-            });
-          });
+        createSpace: async (name, city) => {
+          const data = await callApi("/v1/spaces", { name, city });
+          rememberInvite(data.invite);
+        },
+        acceptInvite: async (code, name, city) => {
+          await callApi("/v1/invites/accept", { code, name, city });
+        },
+        regenerateInvite: async () => {
+          const data = await callApi("/v1/invites", {});
+          rememberInvite(data.invite);
         },
         error,
         setError,
@@ -572,6 +652,8 @@ export function Store({ children }: { children: ReactNode }) {
             .forEach((k) => localStorage.removeItem(k));
           setRemote({ ...defaults, people: [], diaries: [], events: [] });
           setDemo(false);
+          setCoupleId(null);
+          setInvite(null);
         },
         enterDemo: () => {
           if (localOnly) setDemo(true);

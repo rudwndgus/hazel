@@ -6,7 +6,6 @@ workers_dev = true
 [vars]
 # Set these to your own public identifiers before deployment. Never enable a paid plan.
 FIREBASE_PROJECT_ID = "hazel-8d9a1"
-COUPLE_ID = "hazel-home"
 
 ALLOWED_ORIGIN = "https://rudwndgus.github.io"
 

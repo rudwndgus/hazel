@@ -1,5 +1,11 @@
 import { useEffect, useState } from "react";
-import { Route, Routes, NavLink, useLocation } from "react-router-dom";
+import {
+  Route,
+  Routes,
+  NavLink,
+  useLocation,
+  useNavigate,
+} from "react-router-dom";
 import {
   Settings as SettingsIcon,
   BookOpen,
@@ -25,6 +31,11 @@ export function App() {
 function Shell() {
   const store = useStore();
   const { pathname } = useLocation();
+  const navigate = useNavigate();
+  useEffect(() => {
+    if (store.connection === "linked" && pathname.startsWith("/invite/"))
+      navigate("/", { replace: true });
+  }, [store.connection, pathname, navigate]);
   useEffect(() => {
     document.querySelector(".app-shell > main")?.scrollTo(0, 0);
   }, [pathname]);
@@ -144,6 +155,7 @@ function Login() {
   const [register, setRegister] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
   return (
     <div className="login-page">
       <img
@@ -154,9 +166,6 @@ function Login() {
       />
       <h1>HAZEL</h1>
       <p>{register ? "계정 만들기" : "이메일로 로그인"}</p>
-      {register && (
-        <small className="muted">초대받은 이메일로 가입해주세요.</small>
-      )}
       <form
         className="editor"
         onSubmit={async (e) => {
@@ -217,6 +226,30 @@ function Login() {
       >
         {register ? "이미 계정이 있어요" : "처음이라면 계정 만들기"}
       </button>
+      {!register && (
+        <button
+          className="text-button"
+          disabled={busy}
+          onClick={async () => {
+            setBusy(true);
+            setError("");
+            setNotice("");
+            try {
+              await store.resetPassword(email);
+              setNotice(
+                "비밀번호 재설정 메일을 보냈어요. 받은메일함을 확인해주세요.",
+              );
+            } catch {
+              setError("이메일을 확인한 뒤 다시 시도해주세요.");
+            } finally {
+              setBusy(false);
+            }
+          }}
+        >
+          비밀번호를 잊었어요
+        </button>
+      )}
+      {notice && <p role="status">{notice}</p>}
       {!liveConfigured && (
         <p role="status">지금은 로그인할 수 없어요. 잠시 후 다시 열어주세요.</p>
       )}
