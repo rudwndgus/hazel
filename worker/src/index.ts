@@ -402,7 +402,12 @@ export class UserGate {
                       body: JSON.stringify(event),
                     }),
                   )
-                  .catch(() => {}),
+                  .then(async (response) => {
+                    if (!response.ok)
+                      console.warn("push dispatch failed", response.status);
+                    await response.body?.cancel();
+                  })
+                  .catch(() => console.warn("push dispatch interrupted")),
               );
             }
             data = { updatedAt: new Date().toISOString() };

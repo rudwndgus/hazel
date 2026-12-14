@@ -206,8 +206,6 @@ export function Window() {
               : person
           }
           weather={weather}
-          phaseOverride="auto"
-          weatherOverride="auto"
           motion={
             data.preferences.motion &&
             !matchMedia("(prefers-reduced-motion: reduce)").matches

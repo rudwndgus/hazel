@@ -310,8 +310,8 @@ main {
   display: block;
   width: 100%;
   height: auto;
-  image-rendering: pixelated;
-  padding-top: 25px;
+  margin-top: 0;
+  padding-top: 48px;
 }
 .activity-line {
   display: flex;
@@ -1319,4 +1319,20 @@ body,
   padding: 12px;
   border-radius: 6px;
   background: var(--sage-soft);
+}
+.room-view {
+  min-height: 38px;
+  position: absolute;
+  top: 0;
+  right: 22px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ink);
+  font-size: .76rem;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  padding: 7px 12px;
+  z-index: 1;
 }

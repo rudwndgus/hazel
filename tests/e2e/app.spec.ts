@@ -123,6 +123,10 @@ test("screenshots and no horizontal overflow at supported mobile sizes", async (
       .toBe(true);
   }
   await page.setViewportSize({ width: 390, height: 844 });
+  await expect(page.locator("canvas.room-canvas")).toHaveAttribute(
+    "data-zoom",
+    "2.85",
+  );
   await page
     .getByRole("img", { name: /아늑한 픽셀 방/ })
     .screenshot({ path: "docs/screenshots/window-mobile.png" });

@@ -1,4 +1,4 @@
-const VERSION = "hazel-v4";
+const VERSION = "hazel-v5";
 self.addEventListener("install", (event) => {
   event.waitUntil(
     caches
@@ -42,7 +42,7 @@ self.addEventListener("fetch", (event) => {
         if (
           response.ok &&
           (event.request.mode === "navigate" ||
-            /\.(js|css|png|svg|webmanifest)$/.test(url.pathname))
+            /\.(js|css|webp|png|svg|webmanifest)$/.test(url.pathname))
         ) {
           const copy = response.clone();
           caches.open(VERSION).then((cache) => cache.put(event.request, copy));

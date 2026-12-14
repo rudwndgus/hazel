@@ -1,21 +1,22 @@
-# HAZEL 그래픽
+﻿# HAZEL 활동 그래픽
 
-원본 방 에셋: `public/assets/hazel-room.png`, RGBA 1536×1024. HAZEL을 위해 내장 ImageGen으로 생성했습니다. 외부 게임 그래픽을 복사하거나 스크랩한 에셋이 아닙니다. 현재 원화는 코드에서 384×256 논리 공간, 768×512 캔버스에 nearest-neighbor로 표시합니다.
+사용자가 제공한 침실, 작업방, 운동방 그림을 바탕으로 내장 이미지 생성 도구로 제작한 정적 WebP를 사용한다. 앱에서 이미지 생성 서비스에 접속하지 않는다. 원래의 hazel-room.png는 보존했다.
 
-생성 프롬프트: polished original 16-bit pixel art, 45-degree 2:1 isometric dollhouse cutaway, cream plaster, walnut plank floor, sage and dusty rose, bed with duvet and pillows, bedside lamp, large curtained window, computer desk, sage sofa, bookcase, television, dining table, plants, open central rug, no people/text/watermarks, transparent exterior. 실제 생성에 사용한 상세 지시를 요약한 문구입니다.
+## 파일 구성
 
-<details><summary>내장 ImageGen에 전달한 전체 프롬프트</summary>
+| public/assets/activities | 해상도 | 용도 |
+|---|---|---|
+| home.webp | 764 × 508 | 침실, 식탁, 거실, 서재, 창가, 현관 |
+| office.webp | 764 × 508 | 작업방 |
+| gym.webp | 764 × 508 | 운동방 |
+| train.webp | 764 × 508 | 위치 정보와 무관한 이동 연출 |
+| fern.webp, rose.webp | 각각 960 × 1440 | 캐릭터별 240 × 240 셀 4열 6행 |
+| props.webp | 720 × 480 | 식사, 교재, 이불 등 3열 2행 |
 
-```text
-Use case: stylized-concept. Production bitmap asset for HAZEL cozy couples pixel-art app, not a screenshot or UI. A beautiful original detailed 16-bit pixel art miniature bedroom studio, fixed 45 degree 2:1 isometric dollhouse cutaway with two walls and wooden plank floor, entire room visible centered with generous transparent margins, no people no characters no text. Warm cream plaster walls, walnut wood, sage and dusty rose palette. Back left wall has a large blue-sky window with cream curtains, bed with textured ivory duvet and sage folded blanket on upper left floor, bedside table with amber lamp. Upper right against right wall a wood computer desk monitor keyboard chair and books. Right side small sage sofa, bookcase, a little television. Front left small round wood dining table two chairs and a mug. Large woven oval cream rug in center with broad clear walkable paths to bed desk sofa table and window. Tiny potted plants, framed botanical print, wooden door at front right wall, cozy books and shelves, seams and grain, folds in textiles, pixel shadows and texture, consistent pixel scale as if authored at 384x320 then nearest-neighbor enlarged. Elegant polished indie game background, not 3D render, no vector geometric placeholder furniture, no watermark. Keep central rug EMPTY and no avatars. Fully transparent background outside the dollhouse floor and walls.
-```
+## 재생
 
-`transparent_background: true`. CLI API나 외부 유료 이미지 서비스를 사용하지 않았습니다.
+src/features/room/scenes.ts에서 카메라 중심과 배율, 발끝 기준점과 표시 크기, 프레임 번호 및 재생 속도를 관리한다. 768 × 512 좌표계를 화면의 기기 픽셀 비율에 맞춰 실제 캔버스에 바로 그린다. 카메라 전환은 850ms이며 전체 보기 선택은 현재 창문 탭에서 사용자별로 유지한다.
 
-</details>
+각 시트의 0~11번은 기본 자세이며 12~23번은 대응하는 두 번째 자세다. 운동은 여러 셀을 연결해 두 동작을 순환한다. 잠든 모습에는 이불을 따로 겹친다. 배경과 창밖 날씨, 화면, 그림자, 캐릭터, 가구 앞면과 소품, 실내 조명 순으로 합성한다. 머리와 색상은 기존 프로필 설정을 따른다.
 
-고정된 구조와 가구를 매 상태마다 교체하지 않습니다. 창문 pane polygon 마스크 내부에서 하늘·단순 도시 실루엣·비·눈을 별도로 그립니다. 모니터, 국소 조명, 아바타·식사 소품·수면 z·작은 하트는 Canvas로 합성합니다. 상태별 Anchor와 Waypoint graph, 책상 앞 가림 마스크가 있습니다.
-
-현재 아바타는 코드로 그리는 작은 픽셀 캐릭터이며, 전문 제작된 방향별 PNG 스프라이트 시트가 아닙니다. 가구 전체의 범용 depth sorting, 16방향 걷기, 모든 앉기/눕기 전환의 정교한 가림은 후속 그래픽 개선 범위입니다. 한정된 책상 가림 마스크를 전체 깊이 정렬 엔진이라고 보고하지 않습니다. 창문 실루엣도 실제 도시별 랜드마크 에셋으로 구분되어 있지 않습니다.
-
-앱 아이콘은 직접 작성한 `public/icon.svg`에서 192/512 PNG로 렌더했습니다. 본문 폰트는 Noto Sans KR, 숫자는 DM Sans, 로고는 Silkscreen을 사용하며 시스템 폰트 fallback이 있습니다. Google Fonts 연결이 실패해도 기본 UI는 유지됩니다.
+실제 휴대폰의 화면이나 사용자의 이동 경로를 가져오지 않는다. 프레임, 시점과 카메라 선택은 서버에 저장하지 않는다. 캐릭터가 등장하는 애니메이션은 손으로 포즈를 하나씩 보간한 연속 영상이 아닌 제한된 프레임의 스프라이트 애니메이션이다.

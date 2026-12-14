@@ -82,7 +82,8 @@ export class PushService {
     private state: PushState,
     private env: Env,
     private uid: string,
-    private send: typeof fetch = fetch,
+    // Workers checks the receiver of native fetch, unlike Node's test runtime.
+    private send: typeof fetch = fetch.bind(globalThis),
   ) {}
   async register(value: unknown) {
     if (!this.env.VAPID_PRIVATE_KEY || !this.env.VAPID_PUBLIC_KEY)
@@ -118,14 +119,21 @@ export class PushService {
   async status(endpoint: unknown) {
     if (typeof endpoint !== "string" || endpoint.length > 2048)
       return { enabled: false };
-    const record = await this.db.get(`pushDevices/${await digest(endpoint)}`);
+    const hash = await digest(endpoint);
+    const record = await this.db.get(`pushDevices/${hash}`);
     const mapping = await this.db.get(`userSpaces/${this.uid}`);
-    return {
-      enabled:
-        !!mapping &&
-        text(record, "uid") === this.uid &&
-        text(record, "coupleId") === text(mapping, "coupleId"),
-    };
+    const enabled =
+      !!mapping &&
+      text(record, "uid") === this.uid &&
+      text(record, "coupleId") === text(mapping, "coupleId");
+    // Repair an interrupted registration after Firestore committed but the
+    // per-user device index did not. Never attach an old or transferred device.
+    if (enabled) {
+      const ids = (await this.state.storage.get<string[]>("pushDevices")) || [];
+      if (!ids.includes(hash))
+        await this.state.storage.put("pushDevices", [...ids, hash].slice(-5));
+    }
+    return { enabled };
   }
   async remove(endpoint: unknown) {
     if (typeof endpoint !== "string" || endpoint.length > 2048)
@@ -185,8 +193,7 @@ export class PushService {
     const targetHash =
       typeof onlyEndpoint === "string" ? await digest(onlyEndpoint) : null;
     await Promise.all(
-      devices.map(async (hash) => {
-        if (targetHash && hash !== targetHash) return;
+      (targetHash ? [targetHash] : devices).map(async (hash) => {
         const record = await this.db.get(`pushDevices/${hash}`);
         if (
           text(record, "uid") !== this.uid ||
@@ -209,7 +216,7 @@ export class PushService {
                 tag: `hazel-${event.kind}`,
                 url: "./#/",
               }),
-              options: { ttl: 180 },
+              options: { ttl: 180, urgency: "high" },
             },
             subscription,
             {
@@ -220,14 +227,24 @@ export class PushService {
           );
           const response = await this.send(subscription.endpoint, {
             ...payload,
-            redirect: "error",
+            // Never forward a subscription to a redirect target. Workers
+            // rejects "error" on this compatibility date. 3xx fails below.
+            redirect: "manual",
             signal: AbortSignal.timeout(8000),
           });
           if (response.status === 404 || response.status === 410)
             expired.push(subscription.endpoint);
           else if (response.ok) accepted++;
-          else failed++;
-        } catch {
+          else {
+            console.warn("push rejected", response.status, event.kind);
+            failed++;
+          }
+        } catch (error) {
+          console.warn(
+            "push failed",
+            event.kind,
+            error instanceof Error ? error.name : "unknown",
+          );
           failed++;
         }
       }),

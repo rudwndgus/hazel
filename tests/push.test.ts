@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeAll } from "vitest";
+import { describe, it, expect, beforeAll, vi } from "vitest";
 import { PushService, subscriptionInput } from "../worker/src/push";
 import {
   str,
@@ -88,6 +88,9 @@ function harness(status = 201) {
   return {
     docs,
     sent,
+    db,
+    state,
+    env,
     service: new PushService(db, state, env, "receiver", send),
   };
 }
@@ -176,6 +179,62 @@ async function decrypt(body: Uint8Array) {
   return JSON.parse(new TextDecoder().decode(plain.slice(0, end)));
 }
 describe("private encrypted partner notifications", () => {
+  it("recovers a missing device index only for the active registration", async () => {
+    const { service, state, sent } = harness();
+    await service.register(subscription);
+    await state.storage.put("pushDevices", []);
+    const event = { senderUid: "sender", coupleId: "a".repeat(32) };
+    expect(
+      await service.deliver(
+        { ...event, id: "test", kind: "test" },
+        subscription.endpoint,
+      ),
+    ).toEqual({ accepted: 1, failed: 0 });
+    expect(await service.status(subscription.endpoint)).toEqual({
+      enabled: true,
+    });
+    await service.deliver({ ...event, id: "new", kind: "call" });
+    expect(sent).toHaveLength(2);
+  });
+  it("uses the Workers global receiver for activity and both call transitions", async () => {
+    const { db, state, env, docs } = harness();
+    const messages: string[] = [];
+    vi.stubGlobal(
+      "fetch",
+      async function (this: unknown, _url: string, init: RequestInit) {
+        if (this !== globalThis) throw TypeError("Illegal invocation");
+        expect(init.headers).toMatchObject({ urgency: "high" });
+        messages.push((await decrypt(init.body as Uint8Array)).body);
+        return new Response(null, { status: 201 });
+      },
+    );
+    try {
+      const service = new PushService(db, state, env, "receiver");
+      await service.register({
+        ...subscription,
+        endpoint: "https://web.push.apple.com/test",
+      });
+      const coupleId = "a".repeat(32);
+      for (const id of ["activity", "off", "on"]) {
+        docs.get(`couples/${coupleId}/members/sender`)!.fields.callAvailable = {
+          booleanValue: id === "on",
+        };
+        expect(
+          await service.deliver({
+            id,
+            senderUid: "sender",
+            coupleId,
+            kind: id === "activity" ? "activity" : "call",
+          }),
+        ).toEqual({ accepted: 1, failed: 0 });
+      }
+      expect(messages[0]).toContain("운동하고 있어요");
+      expect(messages[1]).toContain("통화가 어려워요");
+      expect(messages[2]).toContain("통화할 수 있어요");
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
   it("rejects arbitrary network destinations and malformed subscription keys", () => {
     for (const endpoint of [
       "http://fcm.googleapis.com/x",
@@ -204,6 +263,7 @@ describe("private encrypted partner notifications", () => {
       kind: "activity",
     } as const;
     expect(await service.deliver(event)).toEqual({ accepted: 1, failed: 0 });
+    expect(sent[0].init.redirect).toBe("manual");
     expect(sent[0].init.headers).toMatchObject({
       "content-encoding": "aes128gcm",
       authorization: expect.stringMatching(/^vapid t=/),
