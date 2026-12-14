@@ -20,7 +20,7 @@ service cloud.firestore {
     && d.latitude is number && d.latitude >= -90 && d.latitude <= 90
     && d.longitude is number && d.longitude >= -180 && d.longitude <= 180
     && d.color is string && d.color.matches('^#[0-9a-fA-F]{6}$') && d.avatar in [0,1,2]
-    && d.activity in ['idle','eating','working','sleeping','relaxing','playing','studying','away','commuting','missing']
+    && d.activity in ['idle','eating','working','sleeping','relaxing','playing','exercising','studying','away','commuting','missing']
     && d.statusUpdatedAt is timestamp && d.callAvailable is bool
     && (d.availableUntil == null || text(d.availableUntil,40)) && text(d.message,140)
     && d.serverUpdatedAt == request.time;

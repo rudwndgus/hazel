@@ -22,6 +22,7 @@ const symbols: Record<Activity, string> = {
   sleeping: "☾",
   relaxing: "☕",
   playing: "✥",
+  exercising: "🏋",
   studying: "▥",
   away: "⌂",
   commuting: "↝",

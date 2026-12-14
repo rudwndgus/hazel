@@ -10,6 +10,7 @@ import {
   type Fields,
 } from "./firebase";
 import { Spaces } from "./spaces";
+import { PushService, type PushEvent } from "./push";
 const jwks = createRemoteJWKSet(
   new URL(
     "https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com",
@@ -22,6 +23,7 @@ const activities = [
   "sleeping",
   "relaxing",
   "playing",
+  "exercising",
   "studying",
   "away",
   "commuting",
@@ -96,8 +98,19 @@ export default {
           app: "HAZEL",
           storageReady:
             !!env.FIREBASE_CLIENT_EMAIL && !!env.FIREBASE_PRIVATE_KEY,
-          features: { spaces: true, invitations: true, push: false },
+          features: {
+            spaces: true,
+            invitations: true,
+            push: !!env.VAPID_PRIVATE_KEY && !!env.VAPID_PUBLIC_KEY,
+          },
         });
+      if (path === "/v1/push/config" && request.method === "GET")
+        return respond({
+          success: true,
+          data: { publicKey: env.VAPID_PUBLIC_KEY || null },
+        });
+      if (!path.startsWith("/v1/"))
+        throw failure(404, "요청한 페이지를 찾지 못했어요.");
       if (!["GET", "POST", "DELETE"].includes(request.method))
         throw failure(405, "요청 내용을 다시 확인해주세요.");
       const user = await identity(request, env, new FirestoreGateway(env));
@@ -105,6 +118,7 @@ export default {
         user.shortcut &&
         (path.startsWith("/v1/spaces") ||
           path.startsWith("/v1/invites") ||
+          path.startsWith("/v1/push") ||
           path.includes("/credentials"))
       )
         throw failure(403, "앱에서 로그인한 뒤 이용해주세요.");
@@ -153,6 +167,18 @@ export class UserGate {
         if (!uid) throw failure(401, "먼저 로그인해주세요.");
         const path = new URL(request.url).pathname,
           minute = Math.floor(Date.now() / 60000);
+        if (path === "/internal/push" && request.method === "POST") {
+          const event = (await request.json()) as PushEvent;
+          return json({
+            success: true,
+            data: await new PushService(
+              new FirestoreGateway(this.env),
+              this.state,
+              this.env,
+              uid,
+            ).deliver(event),
+          });
+        }
         const rate = await this.state.storage.get<{
           minute: number;
           count: number;
@@ -189,8 +215,33 @@ export class UserGate {
         }
         const db = new FirestoreGateway(this.env),
           spaces = new Spaces(db);
+        const push = new PushService(db, this.state, this.env, uid);
         let data: Record<string, unknown>;
-        if (request.method === "POST" && path === "/v1/spaces") {
+        if (request.method === "POST" && path.startsWith("/v1/push/")) {
+          if (path === "/v1/push/subscribe")
+            data = await push.register(body.subscription);
+          else if (path === "/v1/push/unsubscribe")
+            data = await push.remove(body.endpoint);
+          else if (path === "/v1/push/status")
+            data = await push.status(body.endpoint);
+          else if (path === "/v1/push/test") {
+            const { coupleId } = await spaces.membership(uid);
+            if (
+              typeof body.endpoint !== "string" ||
+              body.endpoint.length > 2048
+            )
+              throw failure(400, "알림 연결을 다시 확인해주세요.");
+            data = await push.deliver(
+              { id: key, coupleId, senderUid: uid, kind: "test" },
+              body.endpoint,
+            );
+            if (!data.accepted)
+              throw failure(
+                503,
+                "알림을 보내지 못했어요. 알림 허용과 기기 연결을 다시 확인해주세요.",
+              );
+          } else throw failure(404, "요청한 페이지를 찾지 못했어요.");
+        } else if (request.method === "POST" && path === "/v1/spaces") {
           if (Object.keys(body).some((k) => !["name", "city"].includes(k)))
             throw failure(400, "이름과 도시를 확인해주세요.");
           data = await spaces.create(uid, body);
@@ -212,7 +263,7 @@ export class UserGate {
             throw failure(400, "입력한 내용을 확인해주세요.");
           data = await spaces.accept(uid, body);
         } else {
-          const { coupleId } = await spaces.membership(uid);
+          const { coupleId, members } = await spaces.membership(uid);
           const memberPath = `couples/${coupleId}/members/${uid}`;
           if (
             path === "/v1/shortcuts/credentials" &&
@@ -321,7 +372,39 @@ export class UserGate {
               serverTimes: times,
             });
             write.currentDocument = { exists: true };
+            const previous = await db.get(memberPath);
             await db.commit([write]);
+            const wasAvailable =
+              !!previous?.fields.callAvailable?.booleanValue &&
+              (!text(previous, "availableUntil") ||
+                Date.parse(text(previous, "availableUntil")!) > Date.now());
+            const changed =
+              path === "/v1/activity"
+                ? text(previous, "activity") !== body.status
+                : wasAvailable !== !!fields.callAvailable?.booleanValue;
+            const recipient = members.find((member) => member !== uid);
+            if (changed && recipient) {
+              const event: PushEvent = {
+                id: await digest(uid + key + path),
+                coupleId,
+                senderUid: uid,
+                kind: path === "/v1/activity" ? "activity" : "call",
+              };
+              this.state.waitUntil(
+                this.env.GATE.get(this.env.GATE.idFromName(recipient))
+                  .fetch(
+                    new Request("https://gate.internal/internal/push", {
+                      method: "POST",
+                      headers: {
+                        "X-Hazel-Uid": recipient,
+                        "Content-Type": "application/json",
+                      },
+                      body: JSON.stringify(event),
+                    }),
+                  )
+                  .catch(() => {}),
+              );
+            }
             data = { updatedAt: new Date().toISOString() };
           }
         }

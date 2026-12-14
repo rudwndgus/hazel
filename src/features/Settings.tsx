@@ -5,6 +5,7 @@ import { useStore, liveConfigured } from "../lib/store";
 import { cityName, userMessage } from "../lib/labels";
 import { Modal } from "../components/Modal";
 import { DisconnectSpace } from "../components/DisconnectSpace";
+import { NotificationSettings } from "../components/NotificationSettings";
 const cities = [
   {
     city: "New York",
@@ -293,6 +294,7 @@ export function Settings({ close }: { close: () => void }) {
             기기에서 ‘동작 줄이기’를 켜면 움직임을 줄여요.
           </small>
         </section>
+        {!store.demo && <NotificationSettings store={store} />}
         <section className="settings-section">
           <h3>기록 보관</h3>
           <p className="connection-state">

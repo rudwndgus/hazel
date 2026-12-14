@@ -139,7 +139,7 @@ describe.skipIf(!enabled)("Firestore access boundaries", () => {
     );
     await assertSucceeds(
       updateDoc(ref, {
-        activity: "working",
+        activity: "exercising",
         statusUpdatedAt: serverTimestamp(),
         serverUpdatedAt: serverTimestamp(),
       }),

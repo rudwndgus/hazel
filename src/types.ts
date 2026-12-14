@@ -5,6 +5,7 @@ export const activities = {
   sleeping: "자는 중",
   relaxing: "쉬는 중",
   playing: "노는 중",
+  exercising: "운동 중",
   studying: "공부 중",
   away: "외출 중",
   commuting: "이동 중",

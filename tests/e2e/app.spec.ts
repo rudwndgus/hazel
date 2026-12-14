@@ -10,7 +10,7 @@ test.beforeEach(async ({ page }) => {
   );
   await page.goto("./");
 });
-test("mobile room, all ten statuses, independent availability and refresh", async ({
+test("mobile room, eleven statuses, independent availability and refresh", async ({
   page,
 }) => {
   const errors: string[] = [];
@@ -23,7 +23,13 @@ test("mobile room, all ten statuses, independent availability and refresh", asyn
   ]);
   await expect(page.getByRole("img", { name: /아늑한 픽셀 방/ })).toBeVisible();
   await page.getByRole("button", { name: "내 상태 바꾸기" }).click();
-  await expect(page.getByRole("dialog").getByRole("button")).toHaveCount(11);
+  await expect(page.getByRole("dialog").getByRole("button")).toHaveCount(12);
+  await page.getByRole("button", { name: "운동 중", exact: true }).click();
+  await expect(page.locator("canvas.room-canvas")).toHaveAttribute(
+    "data-activity",
+    "exercising",
+  );
+  await page.getByRole("button", { name: "내 상태 바꾸기" }).click();
   await page.getByRole("button", { name: "식사 중", exact: true }).click();
   await expect(
     page.getByRole("heading", { name: "나 · 식사 중" }),

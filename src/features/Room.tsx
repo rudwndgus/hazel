@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 import { DateTime } from "luxon";
 import type { Activity, Person, Weather } from "../types";
+import { activities } from "../types";
 type Point = { x: number; y: number };
 export const anchors: Record<Activity, Point> = {
   idle: { x: 196, y: 176 },
@@ -9,6 +10,7 @@ export const anchors: Record<Activity, Point> = {
   sleeping: { x: 95, y: 125 },
   relaxing: { x: 257, y: 129 },
   playing: { x: 262, y: 137 },
+  exercising: { x: 195, y: 186 },
   studying: { x: 200, y: 115 },
   away: { x: 354, y: 184 },
   commuting: { x: 354, y: 184 },
@@ -44,6 +46,7 @@ const entry: Record<Activity, string> = {
   sleeping: "bed",
   relaxing: "sofa",
   playing: "sofa",
+  exercising: "center",
   studying: "desk",
   away: "door",
   commuting: "door",
@@ -311,6 +314,17 @@ export function Room({
         }
       }
       const moving = s.path.length > 0;
+      const exercise = !moving && person.activity === "exercising";
+      const rep = motion ? (Math.sin(time / 300) + 1) / 2 : 1;
+      if (exercise) {
+        ctx.fillStyle = "#829b91";
+        ctx.beginPath();
+        ctx.ellipse(s.point.x, s.point.y + 3, 25, 9, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = "#bdd0c2";
+        ctx.lineWidth = 1;
+        ctx.stroke();
+      }
       const hidden =
         !moving &&
         (person.activity === "away" || person.activity === "commuting");
@@ -319,10 +333,15 @@ export function Room({
           y = Math.round(s.point.y);
         ctx.save();
         ctx.translate(x, y);
+        ctx.scale(1.2, 1.2);
         const bob = motion
           ? moving
             ? Math.round(Math.sin(time / 100) * 1)
-            : Math.round(Math.sin(time / 650) * 0.5)
+            : exercise
+              ? Math.round(rep * 3)
+              : person.activity === "playing"
+                ? Math.round(Math.sin(time / 180) * 1.5)
+                : Math.round(Math.sin(time / 650) * 0.5)
           : 0;
         ctx.translate(0, bob);
         ctx.fillStyle = "#503f3d38";
@@ -337,7 +356,7 @@ export function Room({
               : "#473934";
         const shirt = person.color;
         if (sleeping && !moving) {
-          ctx.rotate(-0.4);
+          ctx.rotate(-0.15);
           ctx.fillStyle = hair;
           ctx.fillRect(-8, -9, 9, 8);
           ctx.fillStyle = "#e7bd99";
@@ -360,8 +379,10 @@ export function Room({
           ctx.fillStyle = shirt;
           ctx.fillRect(-5, -17, 10, 11);
           ctx.fillStyle = "#e7bd99";
-          ctx.fillRect(-7, -15, 2, 7);
-          ctx.fillRect(5, -15, 2, 7);
+          if (!exercise) {
+            ctx.fillRect(-7, -15, 2, 7);
+            ctx.fillRect(5, -15, 2, 7);
+          }
           ctx.fillStyle = hair;
           ctx.fillRect(-5, -29, 10, 11);
           ctx.fillRect(-7, -26, 14, 7);
@@ -378,6 +399,27 @@ export function Room({
           }
           ctx.fillStyle = "#c78d7c";
           ctx.fillRect(2, -19, 2, 1);
+          if (!moving && exercise) {
+            const lift = Math.round(rep * 13);
+            ctx.fillStyle = "#e7bd99";
+            ctx.strokeStyle = "#e7bd99";
+            ctx.lineWidth = 3;
+            for (const side of [-1, 1]) {
+              ctx.beginPath();
+              ctx.moveTo(side * 5, -15);
+              ctx.lineTo(side * 9, -9 - lift / 2);
+              ctx.lineTo(side * 12, -11 - lift);
+              ctx.stroke();
+            }
+            ctx.fillRect(-11, -12 - lift, 7, 3);
+            ctx.fillRect(5, -12 - lift, 7, 3);
+            ctx.fillStyle = "#596473";
+            for (const side of [-12, 11]) {
+              ctx.fillRect(side - 3, -16 - lift, 2, 9);
+              ctx.fillRect(side + 2, -16 - lift, 2, 9);
+              ctx.fillRect(side - 1, -13 - lift, 3, 3);
+            }
+          }
           if (
             !moving &&
             ["studying", "working", "playing", "eating", "relaxing"].includes(
@@ -395,15 +437,89 @@ export function Room({
             ctx.fillStyle = "#997b63";
             ctx.fillRect(5, -12 + hand, 1, 3);
           }
+          if (!moving && person.activity === "working") {
+            ctx.fillStyle = "#54616c";
+            ctx.fillRect(-11, -14, 23, 3);
+            ctx.fillStyle = "#dce9df";
+            for (let key = 0; key < 6; key++)
+              ctx.fillRect(-9 + key * 3, -13, 2, 1);
+            ctx.fillStyle = "#e7bd99";
+            const tap = motion ? Math.round(Math.sin(time / 95)) : 0;
+            ctx.fillRect(-7, -18 + tap, 4, 4);
+            ctx.fillRect(4, -18 - tap, 4, 4);
+          }
+          if (!moving && person.activity === "studying") {
+            ctx.fillStyle = "#f3edd7";
+            ctx.fillRect(-9, -14, 10, 9);
+            ctx.fillRect(2, -14, 10, 9);
+            ctx.fillStyle = "#b7aa86";
+            ctx.fillRect(1, -14, 1, 10);
+            for (let line = 0; line < 3; line++) {
+              ctx.fillRect(-7, -12 + line * 2, 6, 1);
+              ctx.fillRect(4, -12 + line * 2, 6, 1);
+            }
+            if (motion && Math.floor(time / 1400) % 2 === 0) {
+              ctx.fillStyle = "#fff9e7";
+              ctx.fillRect(1, -15, 5, 9);
+            }
+          }
+          if (!moving && person.activity === "playing") {
+            ctx.fillStyle = "#63566e";
+            ctx.fillRect(-8, -13, 17, 7);
+            ctx.fillStyle = "#d2c8df";
+            ctx.fillRect(-6, -11, 5, 2);
+            ctx.fillRect(-4, -13, 1, 5);
+            ctx.fillStyle = "#d8a3a7";
+            ctx.fillRect(4, -12, 2, 2);
+            ctx.fillStyle = "#a6c6ac";
+            ctx.fillRect(6, -10, 2, 2);
+          }
+          if (!moving && person.activity === "eating") {
+            const lift = motion
+              ? Math.round((Math.sin(time / 400) + 1) * 4)
+              : 5;
+            ctx.fillStyle = "#e7bd99";
+            ctx.fillRect(6, -12 - lift, 5, 3);
+            ctx.fillStyle = "#d6d8ce";
+            ctx.fillRect(10, -15 - lift, 2, 5);
+          }
+          if (!moving && person.activity === "relaxing") {
+            ctx.fillStyle = "#f4ecd9";
+            ctx.fillRect(4, -13, 7, 7);
+            ctx.strokeStyle = "#f4ecd9";
+            ctx.strokeRect(11, -12, 3, 4);
+            ctx.fillStyle = "#bfc5b3";
+            const steam = motion ? Math.round(Math.sin(time / 600) * 2) : 0;
+            ctx.fillRect(6, -19 - steam, 1, 4);
+            ctx.fillRect(9, -21 + steam, 1, 4);
+          }
         }
         ctx.restore();
         if (!moving && person.activity === "sleeping") {
           ctx.fillStyle = "#b5b3cb";
-          ctx.font = "8px monospace";
+          ctx.font = "bold 11px monospace";
           ctx.fillText(
-            "z z",
+            "Z z z",
             x + 10,
             y - 16 - (motion ? Math.sin(time / 900) * 2 : 0),
+          );
+        }
+        if (
+          !moving &&
+          ["working", "playing", "exercising"].includes(person.activity)
+        ) {
+          ctx.fillStyle =
+            person.activity === "exercising" ? "#566f65" : "#6e6781";
+          ctx.font = "bold 11px monospace";
+          const float = motion ? Math.sin(time / 380) * 2 : 0;
+          ctx.fillText(
+            person.activity === "working"
+              ? "···"
+              : person.activity === "playing"
+                ? "♪ ♫"
+                : "1 · 2",
+            x - 10,
+            y - 42 - float,
           );
         }
         if (!moving && person.activity === "missing") {
@@ -456,7 +572,8 @@ export function Room({
       height={512}
       className="room-canvas"
       role="img"
-      aria-label={`${person.name}의 아늑한 픽셀 방 · ${person.city}`}
+      aria-label={`${person.name}의 아늑한 픽셀 방 · ${person.city} · ${activities[person.activity]}`}
+      data-activity={person.activity}
     />
   );
 }

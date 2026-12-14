@@ -33,6 +33,13 @@ import {
   type Firestore,
 } from "firebase/firestore";
 import { DateTime } from "luxon";
+import {
+  notificationState,
+  enableNotifications,
+  disableNotifications,
+  testNotification,
+  type NotificationState,
+} from "./notifications";
 import type {
   CalendarEvent,
   Diary,
@@ -146,6 +153,10 @@ type ContextValue = {
   ) => Promise<void>;
   regenerateInvite: () => Promise<void>;
   disconnectSpace: () => Promise<void>;
+  notificationState: () => Promise<NotificationState>;
+  enableNotifications: () => Promise<void>;
+  disableNotifications: () => Promise<void>;
+  testNotification: () => Promise<void>;
   error: string;
   setError: (v: string) => void;
   login: (email: string, password: string) => Promise<void>;
@@ -585,6 +596,7 @@ export function Store({ children }: { children: ReactNode }) {
       throw Error("지금은 연결할 수 없어요. 잠시 후 다시 시도해주세요.");
     const response = await fetch(env.VITE_API_URL.replace(/\/$/, "") + path, {
       method: "POST",
+      signal: AbortSignal.timeout(15000),
       headers: {
         Authorization: "Bearer " + (await auth.currentUser.getIdToken()),
         "Content-Type": "application/json",
@@ -665,12 +677,17 @@ export function Store({ children }: { children: ReactNode }) {
         disconnectSpace: async () => {
           if (!coupleId) throw Error("연결된 공간을 다시 확인해주세요.");
           await callApi("/v1/spaces/disconnect", { coupleId });
+          await disableNotifications(callApi).catch(() => {});
           rememberInvite(null);
           setCoupleId(null);
           setRemote({ ...defaults, people: [], diaries: [], events: [] });
           setConnection("unlinked");
           setError("");
         },
+        notificationState: () => notificationState(callApi),
+        enableNotifications: () => enableNotifications(callApi),
+        disableNotifications: () => disableNotifications(callApi),
+        testNotification: () => testNotification(callApi),
         error,
         setError,
         login: async (email, password) => {
@@ -683,6 +700,7 @@ export function Store({ children }: { children: ReactNode }) {
           setDemo(false);
         },
         logout: async () => {
+          await disableNotifications(callApi).catch(() => {});
           if (auth) await signOut(auth);
           sessionStorage.clear();
           Object.keys(localStorage)
