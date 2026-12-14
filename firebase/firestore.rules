@@ -35,20 +35,6 @@ service cloud.firestore {
      && validProfile(request.resource.data)
      && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['activity','statusUpdatedAt']) || request.resource.data.statusUpdatedAt == request.time);
    }
-   match /diaries/{id} {
-    function valid(d) {
-     return d.keys().hasOnly(['id','coupleId','authorId','localDate','mood','title','content','createdAt','updatedAt','serverUpdatedAt'])
-      && d.id == id && d.coupleId == coupleId && date(d.localDate)
-      && d.mood in ['','행복','설렘','평온','슬픔','화남','피곤함']
-      && text(d.title,120) && d.title.size() > 0 && text(d.content,20000) && d.content.size() > 0
-      && text(d.createdAt,40) && text(d.updatedAt,40) && d.serverUpdatedAt == request.time;
-    }
-    allow read: if member(coupleId);
-    allow create: if member(coupleId) && request.resource.data.authorId == request.auth.uid && valid(request.resource.data);
-    allow update: if member(coupleId) && resource.data.authorId == request.auth.uid && valid(request.resource.data)
-     && request.resource.data.authorId == resource.data.authorId && request.resource.data.createdAt == resource.data.createdAt;
-    allow delete: if member(coupleId) && resource.data.authorId == request.auth.uid;
-   }
    match /events/{id} {
     function valid(d) {
      return d.keys().hasOnly(['id','coupleId','createdBy','ownerId','eventType','title','allDay','localStartDate','localEndDate','startsAtUtc','endsAtUtc','inputTimezone','notes','updatedBy','serverUpdatedAt'])

@@ -35,18 +35,6 @@ describe.skipIf(!enabled)("Firestore access boundaries", () => {
     message: "",
     serverUpdatedAt: Timestamp.now(),
   };
-  const diary = {
-    id: "entry",
-    coupleId: "pair",
-    authorId: "alice",
-    localDate: "2026-12-10",
-    mood: "평온",
-    title: "Test",
-    content: "Sample only",
-    createdAt: "2026-12-10T10:00:00.000Z",
-    updatedAt: "2026-12-10T10:00:00.000Z",
-    serverUpdatedAt: serverTimestamp(),
-  };
   const event = {
     id: "event",
     coupleId: "pair",
@@ -152,37 +140,24 @@ describe.skipIf(!enabled)("Firestore access boundaries", () => {
       }),
     );
   });
-  it("lets partner read a diary, but blocks edits, deletes and author forgery", async () => {
-    const a = env
-      .authenticatedContext("alice", {
-        email: "alice@example.test",
-        email_verified: true,
-      })
-      .firestore();
-    const b = env
-      .authenticatedContext("bob", {
-        email: "bob@example.test",
-        email_verified: true,
-      })
-      .firestore();
-    await assertSucceeds(setDoc(doc(a, "couples/pair/diaries/entry"), diary));
-    await assertSucceeds(getDoc(doc(b, "couples/pair/diaries/entry")));
-    await assertFails(
-      updateDoc(doc(b, "couples/pair/diaries/entry"), {
-        title: "Changed",
-        serverUpdatedAt: serverTimestamp(),
-      }),
-    );
-    await assertFails(deleteDoc(doc(b, "couples/pair/diaries/entry")));
-    await assertFails(
-      setDoc(doc(b, "couples/pair/diaries/forged"), { ...diary, id: "forged" }),
-    );
-    await assertFails(
-      updateDoc(doc(a, "couples/pair/diaries/entry"), {
-        authorId: "bob",
-        serverUpdatedAt: serverTimestamp(),
-      }),
-    );
+  it("blocks retired diary access without deleting existing documents", async () => {
+    const path = "couples/pair/diaries/legacy";
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), path), { content: "Preserved record" });
+    });
+    for (const uid of ["alice", "bob"]) {
+      const db = env
+        .authenticatedContext(uid, { email_verified: true })
+        .firestore();
+      await assertFails(getDoc(doc(db, path)));
+      await assertFails(setDoc(doc(db, path), { content: "Changed" }));
+      await assertFails(deleteDoc(doc(db, path)));
+    }
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      const snap = await getDoc(doc(ctx.firestore(), path));
+      if (snap.data()?.content !== "Preserved record")
+        throw Error("Legacy record changed");
+    });
   });
   it("protects personal events while allowing shared edits and preserving owner", async () => {
     const a = env
@@ -302,19 +277,19 @@ describe.skipIf(!enabled)("Firestore access boundaries", () => {
       }),
     );
     await status;
-    const note = receive(
-      "couples/pair/diaries/sync-note",
-      "content",
-      "Remember this",
+    const sharedEvent = receive(
+      "couples/pair/events/sync-event",
+      "title",
+      "Shared time",
     );
     await assertSucceeds(
-      setDoc(doc(a, "couples/pair/diaries/sync-note"), {
-        ...diary,
-        id: "sync-note",
-        mood: "",
-        content: "Remember this",
+      setDoc(doc(a, "couples/pair/events/sync-event"), {
+        ...event,
+        id: "sync-event",
+        eventType: "shared",
+        title: "Shared time",
       }),
     );
-    await note;
+    await sharedEvent;
   });
 });

@@ -413,7 +413,7 @@ function EventEditor({
           </>
         )}
         <label>
-          메모
+          추가 내용
           <textarea
             rows={3}
             maxLength={4000}

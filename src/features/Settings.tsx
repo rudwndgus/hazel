@@ -305,8 +305,8 @@ export function Settings({ close }: { close: () => void }) {
           </p>
           <p className="muted">
             {store.demo
-              ? "메모와 일정은 이 기기에만 저장돼요. 다른 기기와는 공유되지 않으니, 기기를 바꾸기 전에 백업해주세요."
-              : "우리 둘만 메모와 일정을 볼 수 있어요."}
+              ? "일정은 이 기기에만 저장돼요. 다른 기기와는 공유되지 않으니, 기기를 바꾸기 전에 백업해주세요."
+              : "우리 둘만 상태와 일정을 공유해요."}
           </p>
           <button
             className="full-button"

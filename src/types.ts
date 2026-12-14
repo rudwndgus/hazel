@@ -28,16 +28,6 @@ export type Person = {
   availableUntil: string | null;
   message: string;
 };
-export type Diary = {
-  id: string;
-  authorId: string;
-  localDate: string;
-  mood: string;
-  title: string;
-  content: string;
-  createdAt: string;
-  updatedAt: string;
-};
 export type CalendarEvent = {
   id: string;
   createdBy: string;
@@ -61,7 +51,6 @@ export type Preferences = {
 };
 export type LocalData = {
   people: Person[];
-  diaries: Diary[];
   events: CalendarEvent[];
   preferences: Preferences;
 };

@@ -5,10 +5,10 @@ import {
   NavLink,
   useLocation,
   useNavigate,
+  Navigate,
 } from "react-router-dom";
 import {
   Settings as SettingsIcon,
-  BookOpen,
   PanelsTopLeft,
   CalendarDays,
   Leaf,
@@ -17,7 +17,6 @@ import {
 } from "lucide-react";
 import { Store, useStore, liveConfigured } from "./lib/store";
 import { Window } from "./features/Window";
-import { Diary } from "./features/Diary";
 import { Calendar } from "./features/Calendar";
 import { Settings } from "./features/Settings";
 import { Connection } from "./features/Connection";
@@ -119,23 +118,12 @@ function Shell() {
         <main>
           <Routes>
             <Route path="/" element={<Window />} />
-            <Route path="/diary" element={<Diary />} />
             <Route path="/calendar" element={<Calendar />} />
-            <Route path="*" element={<Window />} />
+            <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
         </main>
         <nav className="bottom-nav" aria-label="메인 메뉴">
-          <NavLink to="/diary">
-            <BookOpen />
-            <span>노트</span>
-          </NavLink>
-          <NavLink
-            end
-            to="/"
-            className={({ isActive }) =>
-              isActive ? "active center-tab" : "center-tab"
-            }
-          >
+          <NavLink end to="/">
             <PanelsTopLeft />
             <span>창문</span>
           </NavLink>

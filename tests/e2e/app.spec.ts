@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import { readFile } from "node:fs/promises";
 test.beforeEach(async ({ page }) => {
   await page.route("**/api.open-meteo.com/**", (route) =>
     route.fulfill({
@@ -17,7 +18,6 @@ test("mobile room, eleven statuses, independent availability and refresh", async
   page.on("pageerror", (e) => errors.push(e.message));
   await expect(page.getByRole("link", { name: "HAZEL 창문 홈" })).toBeVisible();
   await expect(page.getByRole("navigation").getByRole("link")).toHaveText([
-    "노트",
     "창문",
     "달력",
   ]);
@@ -55,48 +55,6 @@ test("mobile room, eleven statuses, independent availability and refresh", async
     "false",
   );
   expect(errors).toEqual([]);
-});
-test("diary CRUD, local draft and author permissions", async ({ page }) => {
-  await page.getByRole("link", { name: "노트", exact: true }).click();
-  await page.getByRole("button", { name: "메모 쓰기" }).click();
-  await page
-    .getByLabel("제목 (선택)", { exact: true })
-    .fill("우리의 작은 하루");
-  await page.getByLabel("내용", { exact: true }).fill("멀리서도 함께한 시간.");
-  await page.getByRole("button", { name: "닫기", exact: true }).click();
-  await page.getByRole("button", { name: "메모 쓰기" }).click();
-  await expect(page.getByLabel("제목 (선택)", { exact: true })).toHaveValue(
-    "우리의 작은 하루",
-  );
-  await page.getByRole("button", { name: "메모 저장" }).click();
-  await page.reload();
-  await page.getByRole("button", { name: /우리의 작은 하루/ }).click();
-  await expect(
-    page.getByRole("dialog").getByText("멀리서도 함께한 시간."),
-  ).toBeVisible();
-  await page.getByRole("button", { name: "수정", exact: true }).click();
-  await page.getByLabel("제목 (선택)", { exact: true }).fill("수정한 하루");
-  await page.getByRole("button", { name: "메모 저장" }).click();
-  await page.getByRole("button", { name: /수정한 하루/ }).click();
-  page.once("dialog", (d) => d.accept());
-  await page.getByRole("button", { name: "삭제", exact: true }).click();
-  await expect(page.getByText("아직 적어둔 메모가 없어요")).toBeVisible();
-});
-test("a quick note needs neither a title nor a mood", async ({ page }) => {
-  await page.getByRole("link", { name: "노트", exact: true }).click();
-  await page.getByRole("button", { name: "메모 쓰기", exact: true }).click();
-  await page
-    .getByLabel("내용", { exact: true })
-    .fill("내일 챙길 것\n충전기와 우산");
-  await page.getByRole("button", { name: "메모 저장", exact: true }).click();
-  await expect(
-    page.getByRole("button", { name: /내일 챙길 것/ }),
-  ).toBeVisible();
-  await page.reload();
-  await page.getByRole("button", { name: /내일 챙길 것/ }).click();
-  await expect(
-    page.getByRole("dialog").getByText("내일 챙길 것\n충전기와 우산"),
-  ).toBeVisible();
 });
 test("app scrolling stops at both ends and keeps browser chrome fixed", async ({
   page,
@@ -143,7 +101,15 @@ test("calendar creates a shared all-day event and exports backup", async ({
   await page.getByRole("button", { name: "설정", exact: true }).click();
   const download = page.waitForEvent("download");
   await page.getByRole("button", { name: "기록 백업하기" }).click();
-  expect((await download).suggestedFilename()).toMatch(/^hazel-.*\.json$/);
+  const file = await download;
+  expect(file.suggestedFilename()).toMatch(/^hazel-.*\.json$/);
+  const backup = JSON.parse(await readFile((await file.path())!, "utf8"));
+  expect(backup).not.toHaveProperty("diaries");
+  expect(
+    backup.events.some(
+      (event: { title: string }) => event.title === "우리의 약속",
+    ),
+  ).toBe(true);
 });
 test("screenshots and no horizontal overflow at supported mobile sizes", async ({
   page,
@@ -162,11 +128,6 @@ test("screenshots and no horizontal overflow at supported mobile sizes", async (
     .screenshot({ path: "docs/screenshots/window-mobile.png" });
   await page.screenshot({
     path: "docs/screenshots/hazel-mobile.png",
-    fullPage: false,
-  });
-  await page.getByRole("link", { name: "노트", exact: true }).click();
-  await page.screenshot({
-    path: "docs/screenshots/diary-mobile.png",
     fullPage: false,
   });
   await page.getByRole("link", { name: "달력", exact: true }).click();
@@ -208,15 +169,6 @@ test("clear Korean copy across pages and sheets", async ({ page }) => {
     fullPage: false,
   });
   await page.getByRole("button", { name: "닫기", exact: true }).click();
-  await page.getByRole("link", { name: "노트", exact: true }).click();
-  await audit();
-  await page.getByRole("button", { name: "메모 쓰기", exact: true }).click();
-  await audit();
-  await page.screenshot({
-    path: "docs/screenshots/diary-editor-mobile.png",
-    fullPage: false,
-  });
-  await page.getByRole("button", { name: "닫기", exact: true }).click();
   await page.getByRole("link", { name: "달력", exact: true }).click();
   await audit();
   await page.getByRole("button", { name: "일정 추가", exact: true }).click();
@@ -226,4 +178,28 @@ test("clear Korean copy across pages and sheets", async ({ page }) => {
     path: "docs/screenshots/event-editor-mobile.png",
     fullPage: false,
   });
+});
+
+test("retired note links return to the window without deleting legacy browser records", async ({
+  page,
+}) => {
+  await page.evaluate(() => {
+    const data = JSON.parse(localStorage.getItem("hazel-demo-v1")!);
+    data.diaries = [{ id: "legacy", content: "preserved" }];
+    localStorage.setItem("hazel-demo-v1", JSON.stringify(data));
+  });
+  await page.goto("./#/diary");
+  await page.reload();
+  await expect(page).toHaveURL(/#\/$/);
+  await expect(page.getByRole("navigation").getByRole("link")).toHaveText([
+    "창문",
+    "달력",
+  ]);
+  await expect(page.locator("body")).not.toContainText("메모");
+  expect(
+    await page.evaluate(
+      () =>
+        JSON.parse(localStorage.getItem("hazel-demo-v1")!).diaries[0].content,
+    ),
+  ).toBe("preserved");
 });

@@ -40,13 +40,7 @@ import {
   testNotification,
   type NotificationState,
 } from "./notifications";
-import type {
-  CalendarEvent,
-  Diary,
-  LocalData,
-  Person,
-  Preferences,
-} from "../types";
+import type { CalendarEvent, LocalData, Person, Preferences } from "../types";
 const KEY = "hazel-demo-v1";
 const now = new Date().toISOString();
 export const defaults: LocalData = {
@@ -84,7 +78,6 @@ export const defaults: LocalData = {
       message: "목소리 듣고 싶어",
     },
   ],
-  diaries: [],
   events: [],
   preferences: {
     temperatureUnit: "c",
@@ -96,12 +89,7 @@ export const defaults: LocalData = {
 function readLocal(): LocalData {
   try {
     const stored = JSON.parse(localStorage.getItem(KEY) || "null");
-    if (
-      stored &&
-      stored.people?.length === 2 &&
-      Array.isArray(stored.diaries) &&
-      Array.isArray(stored.events)
-    )
+    if (stored && stored.people?.length === 2 && Array.isArray(stored.events))
       return {
         ...defaults,
         ...stored,
@@ -164,11 +152,9 @@ type ContextValue = {
   enterDemo: () => void;
   updatePerson: (patch: Partial<Person>) => Promise<void>;
   setPreferences: (p: Partial<Preferences>) => void;
-  saveDiary: (entry: Diary) => Promise<void>;
-  removeDiary: (id: string) => Promise<void>;
   saveEvent: (entry: CalendarEvent) => Promise<void>;
   removeEvent: (id: string) => Promise<void>;
-  setScope: (tab: string, month: string) => void;
+  setScope: (tab: "window" | "calendar", month: string) => void;
   exportData: () => Promise<void>;
 };
 const Context = createContext<ContextValue | null>(null);
@@ -178,7 +164,6 @@ export function Store({ children }: { children: ReactNode }) {
   const [remote, setRemote] = useState<LocalData>({
     ...defaults,
     people: [],
-    diaries: [],
     events: [],
   });
   const [user, setUser] = useState<User | null>(null);
@@ -210,7 +195,7 @@ export function Store({ children }: { children: ReactNode }) {
       const key = u ? `${u.uid}:${u.emailVerified}` : "signed-out";
       if (identityKey.current !== key) {
         identityKey.current = key;
-        setRemote({ ...defaults, people: [], diaries: [], events: [] });
+        setRemote({ ...defaults, people: [], events: [] });
         setConnection("loading");
         setCoupleId(null);
         setInvite(null);
@@ -242,7 +227,7 @@ export function Store({ children }: { children: ReactNode }) {
           if (!snap.metadata.fromCache) {
             setCoupleId(null);
             setConnection("unlinked");
-            setRemote({ ...defaults, people: [], diaries: [], events: [] });
+            setRemote({ ...defaults, people: [], events: [] });
             setInvite(null);
             setError("");
             sessionStorage.removeItem("hazel-invite:" + user.uid);
@@ -302,7 +287,7 @@ export function Store({ children }: { children: ReactNode }) {
           if (!mapping.exists() || mapping.data().coupleId !== coupleId) {
             setCoupleId(null);
             setInvite(null);
-            setRemote({ ...defaults, people: [], diaries: [], events: [] });
+            setRemote({ ...defaults, people: [], events: [] });
             setConnection("unlinked");
             setError("");
             sessionStorage.removeItem("hazel-invite:" + user.uid);
@@ -362,20 +347,6 @@ export function Store({ children }: { children: ReactNode }) {
     )
       return;
     const monthStart = DateTime.fromISO(`${scope.month}-01`);
-    if (scope.tab === "diary")
-      return onSnapshot(
-        query(
-          collection(db, `${root}/diaries`),
-          where("localDate", ">=", monthStart.toISODate()),
-          where("localDate", "<", monthStart.plus({ months: 1 }).toISODate()),
-        ),
-        (snap) =>
-          setRemote((old) => ({
-            ...old,
-            diaries: snap.docs.map((d) => ({ ...d.data(), id: d.id }) as Diary),
-          })),
-        () => setError("메모를 불러오지 못했어요."),
-      );
     if (scope.tab === "calendar")
       return onSnapshot(
         query(
@@ -481,36 +452,6 @@ export function Store({ children }: { children: ReactNode }) {
       { merge: true },
     );
   };
-  const saveDiary = async (entry: Diary) => {
-    if (entry.authorId !== me.id)
-      throw new Error("내 메모만 수정할 수 있어요.");
-    if (demo) {
-      setLocal((old) => ({
-        ...old,
-        diaries: [...old.diaries.filter((d) => d.id !== entry.id), entry],
-      }));
-      return;
-    }
-    assertOnline();
-    await setDoc(doc(db!, `${root}/diaries/${entry.id}`), {
-      ...entry,
-      coupleId: coupleId!,
-      serverUpdatedAt: serverTimestamp(),
-    });
-  };
-  const removeDiary = async (id: string) => {
-    if (data.diaries.find((d) => d.id === id)?.authorId !== me.id)
-      throw new Error("내 메모만 삭제할 수 있어요.");
-    if (demo) {
-      setLocal((old) => ({
-        ...old,
-        diaries: old.diaries.filter((d) => d.id !== id),
-      }));
-      return;
-    }
-    assertOnline();
-    await deleteDoc(doc(db!, `${root}/diaries/${id}`));
-  };
   const saveEvent = async (entry: CalendarEvent) => {
     const existing = data.events.find((e) => e.id === entry.id);
     if (
@@ -551,29 +492,22 @@ export function Store({ children }: { children: ReactNode }) {
     await deleteDoc(doc(db!, `${root}/events/${id}`));
   };
   const exportData = async () => {
-    let diaries = data.diaries,
-      events = data.events;
+    let events = data.events;
     if (!demo) {
       assertOnline();
-      [diaries, events] = (await Promise.all(
-        ["diaries", "events"].map(async (kind) =>
-          (await getDocs(collection(db!, `${root}/${kind}`))).docs.map((d) => ({
-            ...d.data(),
-            id: d.id,
-          })),
-        ),
-      )) as [Diary[], CalendarEvent[]];
+      events = (await getDocs(collection(db!, `${root}/events`))).docs.map(
+        (d) => ({ ...d.data(), id: d.id }) as CalendarEvent,
+      );
     }
     const blob = new Blob(
       [
         JSON.stringify(
           {
             app: "HAZEL",
-            version: 1,
+            version: 2,
             exportedAt: new Date().toISOString(),
             mode: demo ? "demo" : "live",
             people: data.people,
-            diaries,
             events,
           },
           null,
@@ -680,7 +614,7 @@ export function Store({ children }: { children: ReactNode }) {
           await disableNotifications(callApi).catch(() => {});
           rememberInvite(null);
           setCoupleId(null);
-          setRemote({ ...defaults, people: [], diaries: [], events: [] });
+          setRemote({ ...defaults, people: [], events: [] });
           setConnection("unlinked");
           setError("");
         },
@@ -703,10 +637,7 @@ export function Store({ children }: { children: ReactNode }) {
           await disableNotifications(callApi).catch(() => {});
           if (auth) await signOut(auth);
           sessionStorage.clear();
-          Object.keys(localStorage)
-            .filter((k) => k.startsWith("hazel-draft:"))
-            .forEach((k) => localStorage.removeItem(k));
-          setRemote({ ...defaults, people: [], diaries: [], events: [] });
+          setRemote({ ...defaults, people: [], events: [] });
           setDemo(false);
           setCoupleId(null);
           setInvite(null);
@@ -720,8 +651,6 @@ export function Store({ children }: { children: ReactNode }) {
             ...old,
             preferences: { ...old.preferences, ...p },
           })),
-        saveDiary,
-        removeDiary,
         saveEvent,
         removeEvent,
         setScope: (tab, month) =>

@@ -235,16 +235,19 @@ describe.skipIf(!enabled)("server-owned invitation transactions", () => {
       strings(await db.get(`couples/${result.coupleId}`), "memberIds"),
     ).toEqual([]);
   });
-  it("shares a note in realtime after server-validated connection", async () => {
-    const result = await spaces.create("note-owner", profile);
-    await spaces.accept("note-guest", { ...profile, code: result.invite.code });
+  it("shares an event in realtime after server-validated connection", async () => {
+    const result = await spaces.create("event-owner", profile);
+    await spaces.accept("event-guest", {
+      ...profile,
+      code: result.invite.code,
+    });
     const owner = env
-        .authenticatedContext("note-owner", { email_verified: true })
+        .authenticatedContext("event-owner", { email_verified: true })
         .firestore(),
       guest = env
-        .authenticatedContext("note-guest", { email_verified: true })
+        .authenticatedContext("event-guest", { email_verified: true })
         .firestore();
-    const path = `couples/${result.coupleId}/diaries/real-note`;
+    const path = `couples/${result.coupleId}/events/real-event`;
     const received = new Promise<void>((resolve, reject) => {
       const timer = setTimeout(() => {
         stop();
@@ -253,7 +256,7 @@ describe.skipIf(!enabled)("server-owned invitation transactions", () => {
       const stop = onSnapshot(
         doc(guest, path),
         (snapshot) => {
-          if (snapshot.data()?.content === "A shared memory") {
+          if (snapshot.data()?.title === "A shared event") {
             clearTimeout(timer);
             stop();
             resolve();
@@ -268,15 +271,20 @@ describe.skipIf(!enabled)("server-owned invitation transactions", () => {
     });
     await assertSucceeds(
       setDoc(doc(owner, path), {
-        id: "real-note",
+        id: "real-event",
         coupleId: result.coupleId,
-        authorId: "note-owner",
-        localDate: "2026-12-11",
-        mood: "",
-        title: "A note",
-        content: "A shared memory",
-        createdAt: new Date().toISOString(),
-        updatedAt: new Date().toISOString(),
+        createdBy: "event-owner",
+        ownerId: "event-owner",
+        updatedBy: "event-owner",
+        eventType: "shared",
+        title: "A shared event",
+        allDay: true,
+        localStartDate: "2026-12-14",
+        localEndDate: "2026-12-14",
+        startsAtUtc: "",
+        endsAtUtc: "",
+        inputTimezone: "Asia/Seoul",
+        notes: "",
         serverUpdatedAt: serverTimestamp(),
       }),
     );
