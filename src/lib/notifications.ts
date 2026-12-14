@@ -41,15 +41,17 @@ export async function enableNotifications(request: Request) {
     throw Error("홈 화면에 추가한 헤이즐에서 알림을 켜주세요.");
   if (support === "unsupported")
     throw Error("이 브라우저에서는 알림을 받을 수 없어요.");
+  const api = import.meta.env.VITE_API_URL;
+  if (!api)
+    throw Error("지금은 알림을 연결할 수 없어요. 잠시 후 다시 시도해주세요.");
   const permission = await Notification.requestPermission();
   if (permission !== "granted")
     throw Error(
       "알림이 허용되지 않았어요. 기기 설정에서 헤이즐 알림을 켜주세요.",
     );
-  const config = await fetch(
-    import.meta.env.VITE_API_URL.replace(/\/$/, "") + "/v1/push/config",
-    { signal: AbortSignal.timeout(10000) },
-  ).then((r) => r.json());
+  const config = await fetch(api.replace(/\/$/, "") + "/v1/push/config", {
+    signal: AbortSignal.timeout(10000),
+  }).then((r) => r.json());
   const key = config.data?.publicKey;
   if (!key)
     throw Error("지금은 알림을 연결할 수 없어요. 잠시 후 다시 시도해주세요.");

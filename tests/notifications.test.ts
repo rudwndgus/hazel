@@ -5,8 +5,12 @@ import {
   disableNotifications,
   notificationState,
 } from "../src/lib/notifications";
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
+});
 function browser(permission = "default", ios = false) {
+  vi.stubEnv("VITE_API_URL", "https://api.example.test");
   const order: string[] = [];
   const sub = {
     endpoint: "https://fcm.googleapis.com/fcm/send/browser-test",
