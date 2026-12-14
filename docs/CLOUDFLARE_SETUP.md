@@ -19,7 +19,7 @@ npm run check:worker
 npx wrangler deploy --config worker/wrangler.toml
 ```
 
-현재 Cloudflare 로그인은 확인됐습니다. Firebase 관리자 로그인과 서버 자격 증명 연결은 아직 필요합니다. `/health`의 `storageReady`가 false인 동안에는 공간 생성과 초대 수락을 성공으로 표시하지 않습니다. 푸시 알림은 별도 미연결 기능입니다.
+2026-12-14 Firebase 관리자 인증과 서버 자격 증명 연결을 완료했습니다. `/health`의 `storageReady`는 true이며 운영 환경에서 초대 생성·동시 수락의 두 명 제한·실시간 공유를 검증했습니다. Cloudflare 유료 구독은 없습니다. 푸시 알림은 별도 미연결 기능입니다.
 
 ## API
 

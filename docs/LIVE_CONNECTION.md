@@ -36,16 +36,16 @@
 
 클라이언트는 멤버십과 초대 문서를 생성·조회·수정할 수 없습니다. Firestore 규칙은 Firebase UID가 실제 공간의 `memberIds`에 포함됐는지 확인합니다. 자신의 프로필과 상태만 수정하고, 메모는 작성자만 수정/삭제하며, 공동 일정만 두 사람이 수정할 수 있습니다.
 
-## 서버 연결에 남은 인증
+## 운영 연결 완료 · 2026-12-14
 
-현재 Firebase CLI 관리자 로그인이 아직 필요합니다. 로그인 후 다음 작업을 완료합니다.
+Firebase CLI 로컬 로그인으로 관리자 인증을 완료하고 다음 운영 설정을 적용했습니다.
 
-1. Firestore 보안 규칙과 색인 배포.
-2. Firebase Auth의 승인된 도메인에 `rudwndgus.github.io` 등록.
-3. 프로젝트에 한정된 Firestore 데이터 접근용 서버 서비스 계정을 설정하고 자격 증명을 Cloudflare Secrets에 저장.
-4. 운영 프로젝트에서 초대 생성·수락·실시간 반영 검증.
+1. Firestore 보안 규칙과 색인 배포 완료.
+2. Firebase Auth의 승인된 도메인에 `rudwndgus.github.io` 등록 완료.
+3. 전용 서버 계정에 `roles/datastore.user`만 부여하고 자격 증명을 Cloudflare Secrets에 저장. Private Key는 파일에 기록하지 않고 메모리에서 전달했습니다.
+4. 운영 프로젝트에서 별도 임시 계정으로 가입·비밀번호 로그인·초대 생성·동시 수락·두 명 제한·노트/일정/활동/통화 상태 실시간 반영·비회원 차단 등 14개 검증 완료. 임시 계정 3개와 테스트 공간/관련 문서는 삭제했습니다.
 
-서버 자격 증명은 채팅, GitHub, 프론트엔드, 일반 환경 설정 파일에 넣지 않습니다. Worker는 서버 권한을 사용하므로 JWT 검증과 UID/공간 권한 검사를 별도로 수행합니다. 추가 결제 계정, Blaze, Cloud Functions, Cloud Storage는 사용하지 않습니다. 현재 운영 DB의 초대 기능을 검증 완료했다고 보고하지 않습니다.
+서버 자격 증명은 채팅, GitHub, 프론트엔드, 일반 환경 설정 파일에 넣지 않습니다. Worker는 서버 권한을 사용하므로 JWT 검증과 UID/공간 권한 검사를 별도로 수행합니다. `/health`의 `storageReady`는 true입니다. 프로젝트 결제 계정 미연결·billingEnabled=false·Firestore freeTier=true, Cloudflare 유료 구독 없음도 확인했습니다. Spark/Workers Free를 유지하며 Blaze, Cloud Functions, Cloud Storage는 사용하지 않습니다.
 
 ## 로컬 검증
 

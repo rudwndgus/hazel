@@ -22,12 +22,14 @@ VITE_API_URL
 
 ## 관리자 인증과 규칙 배포
 
+2026-12-14 운영 보안 규칙·색인·승인 도메인·Cloudflare 서버 권한 설정을 완료했습니다. 실제 운영 검증 결과는 [연결 문서](LIVE_CONNECTION.md)와 [QA](QA_REPORT.md)에 기록했습니다. 아래 명령은 이후 재인증/배포 시 사용합니다.
+
 ```sh
-npx firebase-tools@15.39.0 login
+npx firebase-tools@latest login --interactive
 npx firebase-tools@15.39.0 deploy --only firestore:rules,firestore:indexes --project hazel-8d9a1
 ```
 
-CLI가 로그인 링크와 완료 코드를 안내하면 본인의 관리자 계정으로 인증합니다. 로그인 이후 Firestore 데이터 전용 서버 서비스 계정을 설정하고 자격 증명을 Cloudflare Secrets에 전달합니다. 서버 Private Key를 사용자에게 채팅으로 보내달라고 요청하거나 저장소에 기록하지 않습니다.
+로컬 PC에서는 CLI가 안내하는 Google 로그인 링크를 열면 localhost 콜백으로 자동 완료됩니다. localhost에 접근할 수 없는 원격 환경에서만 `--no-localhost`를 사용합니다. 서버 Private Key를 사용자에게 채팅으로 보내달라고 요청하거나 저장소에 기록하지 않습니다. 서버 계정의 자격 증명은 Cloudflare Secrets에만 전달합니다.
 
 ## 테스트
 
