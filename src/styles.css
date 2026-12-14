@@ -28,6 +28,33 @@ body {
   margin: 0;
   min-width: 320px;
 }
+html,
+body,
+#root {
+  touch-action: pan-x pan-y;
+}
+.disconnect-space {
+  width: 100%;
+}
+.disconnect-button {
+  color: var(--error);
+}
+.primary.disconnect-button {
+  background: var(--error);
+  color: white;
+}
+.disconnect-confirm {
+  padding: 16px;
+  margin-top: 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface-raised);
+  text-align: left;
+}
+.disconnect-confirm p {
+  font-size: 0.875rem;
+  line-height: 1.6;
+}
 button,
 input,
 textarea,

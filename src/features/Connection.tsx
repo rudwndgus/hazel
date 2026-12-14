@@ -17,6 +17,7 @@ import {
   invitationUrl,
 } from "../lib/invitations";
 import { formatMoment } from "../lib/time";
+import { DisconnectSpace } from "../components/DisconnectSpace";
 export function Connection() {
   return <ConnectionScreen store={useStore()} />;
 }
@@ -281,6 +282,15 @@ export function ConnectionScreen({
             </button>
           )}
         </>
+      )}
+      {verified && store.connection === "waiting" && (
+        <DisconnectSpace
+          store={store}
+          done={() => {
+            setView("choose");
+            setCode("");
+          }}
+        />
       )}
       {message && (
         <p role="status" className="connection-message">

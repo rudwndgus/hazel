@@ -136,6 +136,54 @@ export class Spaces {
       };
     });
   }
+  async disconnect(uid: string, expectedId: unknown) {
+    if (typeof expectedId !== "string" || !/^[a-f0-9]{32}$/.test(expectedId))
+      throw failure(400, "연결된 공간을 다시 확인해주세요.");
+    return this.db.transact(async (tx) => {
+      const own = await this.db.get(`userSpaces/${uid}`, tx);
+      if (text(own, "coupleId") !== expectedId)
+        throw failure(409, "연결이 바뀌었어요. 화면을 새로 열어주세요.");
+      const pair = await this.db.get(`couples/${expectedId}`, tx);
+      const members = strings(pair, "memberIds");
+      if (!members.includes(uid) || members.length > 2)
+        throw failure(403, "이 공간에 접근할 수 없어요.");
+      for (const member of members) {
+        const mapping =
+          member === uid ? own : await this.db.get(`userSpaces/${member}`, tx);
+        if (text(mapping, "coupleId") !== expectedId)
+          throw failure(409, "연결을 확인하지 못했어요. 다시 시도해주세요.");
+      }
+      const hash = text(pair, "activeInviteHash");
+      const invitation = hash
+        ? await this.db.get(`invitations/${hash}`, tx)
+        : undefined;
+      return {
+        writes: [
+          ...members.map((member) => ({
+            delete: this.db.name(`userSpaces/${member}`),
+          })),
+          this.db.write(
+            `couples/${expectedId}`,
+            { memberIds: list([]), activeInviteHash: nil },
+            {
+              mask: ["memberIds", "activeInviteHash"],
+              serverTimes: ["disconnectedAt"],
+            },
+          ),
+          ...(invitation
+            ? [
+                this.db.write(
+                  `invitations/${hash}`,
+                  {},
+                  { mask: [], serverTimes: ["revokedAt"] },
+                ),
+              ]
+            : []),
+        ],
+        result: { disconnected: true },
+      };
+    });
+  }
   async invite(uid: string) {
     const code = inviteCode(),
       hash = await digest(code),

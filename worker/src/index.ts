@@ -42,6 +42,12 @@ async function identity(request: Request, env: Env, db: FirestoreGateway) {
       !(Date.parse(record?.fields.expiresAt?.timestampValue || "") > Date.now())
     )
       throw failure(401, "단축어 연결이 만료됐어요. 다시 연결해주세요.");
+    const mapping = await db.get(`userSpaces/${uid}`);
+    if (
+      !text(record, "coupleId") ||
+      text(record, "coupleId") !== text(mapping, "coupleId")
+    )
+      throw failure(401, "단축어를 다시 연결해주세요.");
     return { uid, shortcut: true };
   }
   try {
@@ -188,6 +194,13 @@ export class UserGate {
           if (Object.keys(body).some((k) => !["name", "city"].includes(k)))
             throw failure(400, "이름과 도시를 확인해주세요.");
           data = await spaces.create(uid, body);
+        } else if (
+          request.method === "POST" &&
+          path === "/v1/spaces/disconnect"
+        ) {
+          if (Object.keys(body).some((k) => k !== "coupleId"))
+            throw failure(400, "요청 내용을 다시 확인해주세요.");
+          data = await spaces.disconnect(uid, body.coupleId);
         } else if (request.method === "POST" && path === "/v1/invites") {
           if (Object.keys(body).length)
             throw failure(400, "요청 내용을 다시 확인해주세요.");
@@ -221,6 +234,7 @@ export class UserGate {
                 `shortcutCredentials/${hash}`,
                 {
                   uid: str(uid),
+                  coupleId: str(coupleId),
                   expiresAt: { timestampValue: expiresAt },
                   revoked: { booleanValue: false },
                 },

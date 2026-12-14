@@ -24,6 +24,7 @@ npx wrangler deploy --config worker/wrangler.toml
 ## API
 
 - `POST /v1/spaces`: `{ "name": "나", "city": "Seoul" }` — 새 공간과 초대 생성
+- `POST /v1/spaces/disconnect`: `{ "coupleId": "연결된 공간 ID" }` — 멤버만 실행 가능. 두 사람의 연결과 활성 초대를 원자적으로 해제하며 기존 기록은 접근 불가 상태로 보관
 - `POST /v1/invites`: `{}` — 이전 초대를 무효화하고 새 코드 생성
 - `POST /v1/invites/accept`: `{ "name": "너", "city": "New York", "code": "전달받은 코드" }` — 초대 수락
 - `POST /v1/activity`: `{ "status": "working" }`

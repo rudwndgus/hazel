@@ -28,6 +28,7 @@ import {
   query,
   where,
   getDocs,
+  getDocFromServer,
   serverTimestamp,
   type Firestore,
 } from "firebase/firestore";
@@ -144,6 +145,7 @@ type ContextValue = {
     city: "New York" | "Seoul",
   ) => Promise<void>;
   regenerateInvite: () => Promise<void>;
+  disconnectSpace: () => Promise<void>;
   error: string;
   setError: (v: string) => void;
   login: (email: string, password: string) => Promise<void>;
@@ -229,6 +231,10 @@ export function Store({ children }: { children: ReactNode }) {
           if (!snap.metadata.fromCache) {
             setCoupleId(null);
             setConnection("unlinked");
+            setRemote({ ...defaults, people: [], diaries: [], events: [] });
+            setInvite(null);
+            setError("");
+            sessionStorage.removeItem("hazel-invite:" + user.uid);
           }
           return;
         }
@@ -248,7 +254,8 @@ export function Store({ children }: { children: ReactNode }) {
   }, [user?.uid, user?.emailVerified, demo, identityEpoch]);
   useEffect(() => {
     if (!user || demo || !db || !root) return;
-    return onSnapshot(
+    let active = true;
+    const stop = onSnapshot(
       doc(db, root),
       { includeMetadataChanges: true },
       (snap) => {
@@ -274,11 +281,33 @@ export function Store({ children }: { children: ReactNode }) {
         setConnection(ids.length === 2 ? "linked" : "waiting");
         setError("");
       },
-      () => {
-        setConnection("denied");
-        setError("연결을 확인하지 못했어요. 다시 로그인해주세요.");
+      async () => {
+        // A peer can disconnect while this listener is still subscribed.
+        try {
+          const mapping = await getDocFromServer(
+            doc(db, "userSpaces", user.uid),
+          );
+          if (!active) return;
+          if (!mapping.exists() || mapping.data().coupleId !== coupleId) {
+            setCoupleId(null);
+            setInvite(null);
+            setRemote({ ...defaults, people: [], diaries: [], events: [] });
+            setConnection("unlinked");
+            setError("");
+            sessionStorage.removeItem("hazel-invite:" + user.uid);
+            return;
+          }
+        } catch {}
+        if (active) {
+          setConnection("denied");
+          setError("연결을 확인하지 못했어요. 잠시 후 다시 시도해주세요.");
+        }
       },
     );
+    return () => {
+      active = false;
+      stop();
+    };
   }, [user?.uid, demo, root, identityEpoch]);
   useEffect(() => {
     if (
@@ -632,6 +661,15 @@ export function Store({ children }: { children: ReactNode }) {
         regenerateInvite: async () => {
           const data = await callApi("/v1/invites", {});
           rememberInvite(data.invite);
+        },
+        disconnectSpace: async () => {
+          if (!coupleId) throw Error("연결된 공간을 다시 확인해주세요.");
+          await callApi("/v1/spaces/disconnect", { coupleId });
+          rememberInvite(null);
+          setCoupleId(null);
+          setRemote({ ...defaults, people: [], diaries: [], events: [] });
+          setConnection("unlinked");
+          setError("");
         },
         error,
         setError,

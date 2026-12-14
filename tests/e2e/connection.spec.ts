@@ -4,6 +4,26 @@ test.skip(
   "The isolated onboarding harness is development-only.",
 );
 const fixture = "/hazel/tests/fixtures/connection.html";
+
+test("waiting room disconnect can be cancelled and then returns to space choices", async ({
+  page,
+}) => {
+  await page.goto(fixture + "?expired=1");
+  await page.getByRole("button", { name: "연결 끊기", exact: true }).click();
+  await expect(
+    page.getByRole("heading", { name: "연결을 끊을까요?" }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "취소", exact: true }).click();
+  await expect(page.getByText("초대 코드가 만료됐어요.")).toBeVisible();
+  await page.getByRole("button", { name: "연결 끊기", exact: true }).click();
+  await page.getByRole("button", { name: "연결 끊기", exact: true }).click();
+  await expect(
+    page.getByRole("button", { name: "우리의 공간 만들기", exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "초대받았어요", exact: true }),
+  ).toBeVisible();
+});
 test("creates a space and offers code and link sharing", async ({
   page,
   context,

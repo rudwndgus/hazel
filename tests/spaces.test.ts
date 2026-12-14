@@ -171,6 +171,70 @@ describe.skipIf(!enabled)("server-owned invitation transactions", () => {
       status: 409,
     });
   });
+  it("disconnects both members without deleting records and allows fresh spaces", async () => {
+    const result = await spaces.create("disconnect-owner", profile);
+    await spaces.accept("disconnect-peer", {
+      ...profile,
+      code: result.invite.code,
+    });
+    await expect(
+      spaces.disconnect("outsider", result.coupleId),
+    ).rejects.toMatchObject({ status: 409 });
+    await spaces.disconnect("disconnect-peer", result.coupleId);
+    expect(await db.get("userSpaces/disconnect-owner")).toBeUndefined();
+    expect(await db.get("userSpaces/disconnect-peer")).toBeUndefined();
+    expect(
+      strings(await db.get(`couples/${result.coupleId}`), "memberIds"),
+    ).toEqual([]);
+    expect(
+      await db.get(`couples/${result.coupleId}/members/disconnect-owner`),
+    ).toBeDefined();
+    for (const uid of ["disconnect-owner", "disconnect-peer"]) {
+      const client = env
+        .authenticatedContext(uid, { email_verified: true })
+        .firestore();
+      await assertFails(
+        getDoc(
+          doc(client, `couples/${result.coupleId}/members/disconnect-owner`),
+        ),
+      );
+    }
+    const fresh = await spaces.create("disconnect-owner", profile);
+    await expect(
+      spaces.disconnect("disconnect-owner", result.coupleId),
+    ).rejects.toMatchObject({ status: 409 });
+    expect(text(await db.get("userSpaces/disconnect-owner"), "coupleId")).toBe(
+      fresh.coupleId,
+    );
+    await spaces.accept("disconnect-peer", {
+      ...profile,
+      code: fresh.invite.code,
+    });
+  });
+  it("disconnects a waiting space and invalidates its active invitation", async () => {
+    const result = await spaces.create("waiting-owner", profile);
+    await spaces.disconnect("waiting-owner", result.coupleId);
+    await expect(
+      spaces.accept("waiting-guest", { ...profile, code: result.invite.code }),
+    ).rejects.toMatchObject({ status: 410 });
+    expect(await db.get("userSpaces/waiting-guest")).toBeUndefined();
+  });
+  it("atomically resolves disconnect racing with invitation acceptance", async () => {
+    const result = await spaces.create("disconnect-race-owner", profile);
+    const attempts = await Promise.allSettled([
+      spaces.disconnect("disconnect-race-owner", result.coupleId),
+      spaces.accept("disconnect-race-peer", {
+        ...profile,
+        code: result.invite.code,
+      }),
+    ]);
+    expect(attempts[0].status).toBe("fulfilled");
+    expect(await db.get("userSpaces/disconnect-race-owner")).toBeUndefined();
+    expect(await db.get("userSpaces/disconnect-race-peer")).toBeUndefined();
+    expect(
+      strings(await db.get(`couples/${result.coupleId}`), "memberIds"),
+    ).toEqual([]);
+  });
   it("shares a note in realtime after server-validated connection", async () => {
     const result = await spaces.create("note-owner", profile);
     await spaces.accept("note-guest", { ...profile, code: result.invite.code });

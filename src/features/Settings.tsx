@@ -4,6 +4,7 @@ import { DateTime } from "luxon";
 import { useStore, liveConfigured } from "../lib/store";
 import { cityName, userMessage } from "../lib/labels";
 import { Modal } from "../components/Modal";
+import { DisconnectSpace } from "../components/DisconnectSpace";
 const cities = [
   {
     city: "New York",
@@ -221,7 +222,7 @@ export function Settings({ close }: { close: () => void }) {
             <p>
               {store.data.people.length === 2
                 ? "두 사람이 연결돼 있어요."
-                : "상대방도 같은 주소에서 본인 이메일로 가입하면 연결돼요."}
+                : "초대 코드를 보내 상대방과 연결해보세요."}
             </p>
             <button
               className="full-button"
@@ -243,6 +244,7 @@ export function Settings({ close }: { close: () => void }) {
             >
               {copied ? "주소를 복사했어요" : "앱 주소 복사"}
             </button>
+            <DisconnectSpace store={store} done={close} />
           </section>
         )}
         <section className="settings-section">

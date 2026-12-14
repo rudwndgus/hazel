@@ -45,6 +45,10 @@ function Harness() {
       setConnection("waiting");
     },
     regenerateInvite: async () => issue(),
+    disconnectSpace: async () => {
+      setInvite(null);
+      setConnection("unlinked");
+    },
     acceptInvite: async () => setConnection("linked"),
     verifyEmail: async () => {},
     refreshIdentity: async () => setVerified(true),
