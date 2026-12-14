@@ -21,6 +21,7 @@ import { Diary } from "./features/Diary";
 import { Calendar } from "./features/Calendar";
 import { Settings } from "./features/Settings";
 import { Connection } from "./features/Connection";
+import { authMessage } from "./lib/labels";
 export function App() {
   return (
     <Store>
@@ -149,7 +150,15 @@ function Shell() {
   );
 }
 function Login() {
-  const store = useStore();
+  return <LoginScreen store={useStore()} />;
+}
+export function LoginScreen({
+  store,
+  configured = liveConfigured,
+}: {
+  store: ReturnType<typeof useStore>;
+  configured?: boolean;
+}) {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [register, setRegister] = useState(false);
@@ -176,12 +185,8 @@ function Login() {
             await (register
               ? store.register(email, password)
               : store.login(email, password));
-          } catch {
-            setError(
-              register
-                ? "계정을 만들지 못했어요. 이메일과 비밀번호를 확인해주세요."
-                : "이메일과 비밀번호를 확인하고 다시 시도해주세요.",
-            );
+          } catch (error) {
+            setError(authMessage(error, register ? "register" : "login"));
           } finally {
             setBusy(false);
           }
@@ -213,7 +218,7 @@ function Login() {
             {error}
           </p>
         )}
-        <button disabled={busy || !liveConfigured} className="primary">
+        <button disabled={busy || !configured} className="primary">
           {busy ? "연결 중…" : register ? "계정 만들기" : "로그인"}
         </button>
       </form>
@@ -239,8 +244,8 @@ function Login() {
               setNotice(
                 "비밀번호 재설정 메일을 보냈어요. 받은메일함을 확인해주세요.",
               );
-            } catch {
-              setError("이메일을 확인한 뒤 다시 시도해주세요.");
+            } catch (error) {
+              setError(authMessage(error, "reset"));
             } finally {
               setBusy(false);
             }
@@ -250,7 +255,7 @@ function Login() {
         </button>
       )}
       {notice && <p role="status">{notice}</p>}
-      {!liveConfigured && (
+      {!configured && (
         <p role="status">지금은 로그인할 수 없어요. 잠시 후 다시 열어주세요.</p>
       )}
     </div>

@@ -1,6 +1,30 @@
 import { describe, it, expect } from "vitest";
-import { cityName, userMessage } from "../src/lib/labels";
+import { authMessage, cityName, userMessage } from "../src/lib/labels";
 describe("customer-facing errors", () => {
+  it("distinguishes network and rate limits from incorrect credentials", () => {
+    expect(authMessage({ code: "auth/network-request-failed" })).toContain(
+      "인터넷 연결",
+    );
+    expect(authMessage({ code: "auth/too-many-requests" })).toContain(
+      "잠시 후",
+    );
+    expect(authMessage({ code: "auth/invalid-credential" })).toContain(
+      "비밀번호가 맞지",
+    );
+  });
+  it("explains an existing account during signup", () => {
+    expect(
+      authMessage({ code: "auth/email-already-in-use" }, "register"),
+    ).toContain("이미 가입한 이메일");
+  });
+  it("hides provider configuration details without blaming the password", () => {
+    const result = authMessage({
+      code: "auth/invalid-api-key",
+      message: "Firebase internal details",
+    });
+    expect(result).toContain("로그인 서비스");
+    expect(result).not.toMatch(/Firebase|비밀번호/);
+  });
   it("explains lost access without leaking Firebase details", () =>
     expect(
       userMessage({

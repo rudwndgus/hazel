@@ -9,7 +9,11 @@ function Harness() {
   const query = new URLSearchParams(location.search);
   const [verified, setVerified] = useState(query.get("verify") !== "1"),
     [connection, setConnection] = useState(
-      query.get("expired") === "1" ? "waiting" : "unlinked",
+      query.get("denied") === "1"
+        ? "denied"
+        : query.get("expired") === "1"
+          ? "waiting"
+          : "unlinked",
     ),
     [invite, setInvite] = useState<{ code: string; expiresAt: string } | null>(
       query.get("expired") === "1"
@@ -35,7 +39,7 @@ function Harness() {
     data: defaults,
     connection,
     invite,
-    error: "",
+    error: query.get("denied") === "1" ? "공간에 연결할 수 없어요." : "",
     createSpace: async () => {
       issue();
       setConnection("waiting");

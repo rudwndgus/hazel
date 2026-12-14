@@ -269,6 +269,7 @@ export function ConnectionScreen({
         </>
       ) : (
         <>
+          {store.connection === "denied" && <h2>로그인은 완료됐어요</h2>}
           <p>{store.connection === "denied" ? store.error : "연결 확인 중…"}</p>
           {store.connection === "denied" && (
             <button
