@@ -14,6 +14,12 @@ const windows = {
   train:
     "M180 134H570Q585 134 585 154V239Q585 258 568 258H194Q173 258 173 237V150Q173 134 180 134Z",
 };
+const loftWindows = {
+  home: "M182 124L365 48V160L182 235Z",
+  office: "M179 126L358 52V165L251 209L235 191L185 193L179 225Z",
+  gym: "M155 144L299 82V171L155 235Z",
+  train: windows.train,
+};
 type Ctx = CanvasRenderingContext2D;
 function clip(c: Ctx, path: string, fn: () => void) {
   c.save();
@@ -58,9 +64,11 @@ function steam(c: Ctx, x: number, y: number, t: number) {
     c.fill();
   }
 }
-function display(c: Ctx, work: boolean, t: number) {
+function display(c: Ctx, work: boolean, t: number, loft: boolean) {
   c.save();
-  if (work) c.transform(0.54, 0.205, 0, 0.69, 436, 175);
+  if (loft && !work) c.transform(0.84, -0.34, 0, 0.84, 557, 329);
+  else if (loft) c.transform(0.58, 0.193, 0, 0.72, 434, 178);
+  else if (work) c.transform(0.54, 0.205, 0, 0.69, 436, 175);
   else c.transform(0.8, -0.33, 0, 0.8, 598, 316);
   clip(c, "M0 0H78V53H0Z", () => {
     c.fillStyle = work ? "#22374e" : "#80b8d3";
@@ -110,6 +118,7 @@ function display(c: Ctx, work: boolean, t: number) {
   c.restore();
 }
 export type Art = {
+  loft: boolean;
   room: CanvasImageSource;
   actor: HTMLCanvasElement;
   props?: CanvasImageSource;
@@ -123,6 +132,7 @@ export function draw(
   code: number,
   walk?: View,
 ) {
+  const { loft } = art;
   const { room, foot } = scenes[a],
     sleep = a === "sleeping",
     night = phase === "night";
@@ -154,7 +164,7 @@ export function draw(
           );
       });
     }
-    clip(c, windows[room], () => {
+    clip(c, loft ? loftWindows[room] : windows[room], () => {
       if (!night) {
         c.fillStyle = phase === "day" ? "#a8e6ff66" : "#f4b49a55";
         c.fillRect(0, 0, 768, 512);
@@ -172,16 +182,16 @@ export function draw(
         }
       }
     });
-    if (a === "missing")
+    if (!loft && a === "missing")
       clip(c, "M328 62L357 52V139L344 131Z", () =>
         c.drawImage(art.room, 2 + Math.sin(t * 1.6) * 2, 2),
       );
     if (a === "working") {
-      display(c, true, t);
+      display(c, true, t, loft);
       glow(c, 465, 210, 59, "#8cddff44");
     }
     if (a === "playing") {
-      display(c, false, t);
+      display(c, false, t, loft);
       glow(
         c,
         602,
@@ -192,7 +202,9 @@ export function draw(
     }
     if (a === "studying" && art.props)
       sprite(c, art.props, 1, [469, 198, 58], 3, 39);
-    const door = "M692 260L731 243V366L692 383Z";
+    const door = loft
+      ? "M692 259L732 240V360L692 382Z"
+      : "M692 260L731 243V366L692 383Z";
     const opening =
       a === "away" ? ease((t - 0.68) * 2) - ease((t - 1.72) * 2) : 0;
     if (opening > 0) {
@@ -207,6 +219,20 @@ export function draw(
       c.restore();
     }
     let [x, y, size] = walk ?? foot;
+    if (loft && !walk) {
+      if (a === "working") {
+        x = 411;
+        y = 303;
+      }
+      if (a === "eating") {
+        x = 130;
+        y = 404;
+      }
+      if (a === "studying") {
+        x = 438;
+        y = 230;
+      }
+    }
     const frame = walk ? 8 + 12 * (Math.floor(t * 7) % 2) : frameAt(a, t);
     if (a === "away") {
       x = 524 + 201 * ease(t / 1.72);
@@ -246,7 +272,12 @@ export function draw(
       c.restore();
     }
     if (!walk) {
-      if (sleep && art.props) {
+      if (sleep && loft) {
+        c.save();
+        c.translate(0, Math.sin(t * 2) * 1.4);
+        front("M162 303Q224 266 301 248L358 279V333L236 361L162 330Z");
+        c.restore();
+      } else if (sleep && art.props) {
         sprite(
           c,
           art.props,
@@ -258,25 +289,45 @@ export function draw(
         front("M193 333L239 339L352 294L354 333L239 364Z");
       }
       if (a === "eating" && art.props) {
-        front("M139 381Q142 360 183 360Q229 360 231 381V413H139Z");
-        sprite(c, art.props, 0, [188, 397, 69], 3, 45);
+        front(
+          loft
+            ? "M137 381Q138 362 177 362Q216 362 218 381V419H137Z"
+            : "M139 381Q142 360 183 360Q229 360 231 381V413H139Z",
+        );
+        sprite(c, art.props, 0, loft ? [179, 397, 63] : [188, 397, 69], 3, 45);
         steam(c, 184, 363, t);
       }
       if (a === "working") {
-        front("M359 249L399 262L413 310L442 292L441 312L402 323L360 309Z");
+        front(
+          loft
+            ? "M361 245Q361 235 395 250L410 299L433 285L430 306L402 320L363 306Z"
+            : "M359 249L399 262L413 310L442 292L441 312L402 323L360 309Z",
+        );
       }
       if (a === "studying") {
-        front("M404 188L430 199L444 234L409 231Z");
+        front(
+          loft
+            ? "M402 186L430 194L437 233L406 226Z"
+            : "M404 188L430 199L444 234L409 231Z",
+        );
         glow(c, 466, 190, 66, "#ffd07d41");
       }
       if (a === "relaxing" || a === "playing") {
-        front("M565 268L585 249L610 258V298L566 319Z");
+        front(
+          loft
+            ? "M555 252L590 236L595 245V288L555 304Z"
+            : "M565 268L585 249L610 258V298L566 319Z",
+        );
         if (a === "relaxing") steam(c, 537, 218, t);
       }
-      if (a === "missing") front("M349 141L359 137V197L349 201Z");
+      if (!loft && a === "missing") front("M349 141L359 137V197L349 201Z");
     }
     if (a === "away")
-      front("M549 357L587 343L595 317L664 285L680 399L541 451Z");
+      front(
+        loft
+          ? "M527 382L553 371V324L626 294V343L654 351V409L551 442L527 429Z"
+          : "M549 357L587 343L595 317L664 285L680 399L541 451Z",
+      );
     if (sleep) {
       glow(c, 99, 251, 46, "#28203de0");
       glow(c, 244, 214, 18, "#28203db0");

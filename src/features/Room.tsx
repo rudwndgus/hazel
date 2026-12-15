@@ -169,7 +169,12 @@ export function Room({
           }
           draw(
             c,
-            { room, actor, props },
+            {
+              room,
+              actor,
+              props,
+              loft: person.avatar !== 1 && scene.room !== "train",
+            },
             a,
             age,
             phase,
