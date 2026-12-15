@@ -4,10 +4,12 @@ export function Modal({
   title,
   close,
   children,
+  fullScreen = false,
 }: {
   title: string;
   close: () => void;
   children: ReactNode;
+  fullScreen?: boolean;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
@@ -22,8 +24,11 @@ export function Modal({
   return (
     <dialog
       ref={ref}
-      className="sheet"
-      onCancel={close}
+      className={fullScreen ? "sheet photo-sheet" : "sheet"}
+      onCancel={(event) => {
+        event.preventDefault();
+        close();
+      }}
       onClick={(e) => {
         if (e.target === ref.current) close();
       }}

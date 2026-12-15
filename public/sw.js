@@ -1,4 +1,4 @@
-const VERSION = "hazel-v5";
+const VERSION = "hazel-v6";
 self.addEventListener("install", (event) => {
   event.waitUntil(
     caches
@@ -71,22 +71,27 @@ self.addEventListener("push", (event) => {
   }
   if (!message || typeof message.body !== "string") return;
   const scope = self.registration.scope;
+  const route = typeof message.url === "string" &&
+    /^\.\/#\/calendar\?date=\d{4}-\d{2}-\d{2}&event=[a-f0-9-]{36}$/.test(message.url)
+    ? message.url : "./#/";
   event.waitUntil(
     self.registration.showNotification("HAZEL", {
       body: message.body.slice(0, 240),
       icon: new URL("icon-192.png", scope).href,
       badge: new URL("icon.svg", scope).href,
-      tag: ["hazel-activity", "hazel-call", "hazel-test"].includes(message.tag)
+      tag: ["hazel-activity", "hazel-call", "hazel-test", "hazel-reminder"].includes(message.tag)
         ? message.tag
         : "hazel-update",
       renotify: true,
-      data: { url: new URL("./#/", scope).href },
+      data: { url: new URL(route, scope).href },
     }),
   );
 });
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
-  const url = new URL("./#/", self.registration.scope).href;
+  const home = new URL("./#/", self.registration.scope).href;
+  const clicked = event.notification.data?.url;
+  const url = typeof clicked === "string" && clicked.startsWith(home) ? clicked : home;
   event.waitUntil(
     self.clients
       .matchAll({ type: "window", includeUncontrolled: true })

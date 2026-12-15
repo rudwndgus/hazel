@@ -1,5 +1,8 @@
 import { importPKCS8, SignJWT } from "jose";
-import type { DurableObjectNamespace } from "@cloudflare/workers-types";
+import type {
+  D1Database,
+  DurableObjectNamespace,
+} from "@cloudflare/workers-types";
 export interface Env {
   FIREBASE_PROJECT_ID: string;
   FIREBASE_CLIENT_EMAIL?: string;
@@ -8,6 +11,7 @@ export interface Env {
   VAPID_PRIVATE_KEY?: string;
   ALLOWED_ORIGIN: string;
   GATE: DurableObjectNamespace;
+  PHOTOS?: D1Database;
 }
 export type Value = {
   stringValue?: string;
@@ -24,7 +28,7 @@ export type Write = {
   update?: { name: string; fields: Fields };
   updateMask?: { fieldPaths: string[] };
   updateTransforms?: { fieldPath: string; setToServerValue: "REQUEST_TIME" }[];
-  currentDocument?: { exists: boolean };
+  currentDocument?: { exists: boolean } | { updateTime: string };
   delete?: string;
 };
 export const failure = (status: number, message: string) =>

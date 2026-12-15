@@ -29,6 +29,10 @@ export type Person = {
   message: string;
 };
 export type CalendarEvent = {
+  completionStatus?: "pending" | "completed" | "cancelled";
+  reminderPreferences?: string[];
+  reminderClock?: string;
+  reminderBaseUtc?: string;
   id: string;
   createdBy: string;
   ownerId: string;
@@ -42,6 +46,21 @@ export type CalendarEvent = {
   inputTimezone: string;
   notes: string;
   updatedBy: string;
+};
+export type Memory = {
+  id: string;
+  authorId: string;
+  localDate: string;
+  authorTimezone: string;
+  title: string;
+  content: string;
+  mood: string;
+  eventId: string;
+  eventTitle: string;
+  eventDate: string;
+  photoIds: string[];
+  createdAt: string;
+  updatedAt?: string;
 };
 export type Preferences = {
   temperatureUnit: "c" | "f";

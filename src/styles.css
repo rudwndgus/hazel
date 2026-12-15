@@ -1329,10 +1329,242 @@ body,
   align-items: center;
   gap: 6px;
   color: var(--ink);
-  font-size: .76rem;
+  font-size: 0.76rem;
   background: var(--surface);
   border: 1px solid var(--line);
   border-radius: 20px;
   padding: 7px 12px;
   z-index: 1;
+}
+
+.calendar-modes {
+  margin-bottom: 12px;
+}
+.calendar-modes button {
+  flex: 1;
+  padding-inline: 6px;
+}
+.calendar-page .paper-calendar {
+  padding-bottom: 12px;
+}
+.calendar-page .calendar-grid button {
+  min-height: 37px;
+}
+.calendar-selection {
+  margin-block: 14px 9px;
+}
+.calendar-selection h2 {
+  font-size: 0.97rem;
+}
+.day-marks {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 12px;
+  gap: 3px;
+  color: #955d67;
+}
+.day-marks i {
+  width: 11px;
+  height: 3px;
+  border-radius: 2px;
+  background: #667a62;
+}
+.event-item.future-event {
+  background: #e1eadb;
+}
+.event-item.past-event {
+  background: #f7f3e8;
+}
+.event-item.highlight-event {
+  outline: 2px solid var(--sage-strong);
+}
+.event-footer,
+.date-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 7px;
+}
+.event-footer {
+  margin-top: 8px;
+}
+.event-status {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.78rem;
+}
+.event-status select {
+  font-size: inherit;
+  min-height: 36px;
+}
+.countdown {
+  font-weight: 700;
+  color: #556b50;
+}
+.linked-records {
+  margin: 8px 0 12px 12px;
+  border-left: 1px solid #c5a2a8;
+  padding-left: 9px;
+}
+.memory-timeline {
+  display: grid;
+  gap: 12px;
+}
+.memory-filters {
+  margin: 6px 0 14px;
+}
+.memory-card {
+  padding: 12px;
+  margin-block: 7px;
+  background: #faf5ee;
+  border: 1px solid #dfc9ca;
+  border-radius: 8px;
+  overflow-wrap: anywhere;
+}
+.memory-byline,
+.memory-link {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 7px;
+  font-size: 0.78rem;
+}
+.memory-byline time,
+.memory-byline small {
+  color: var(--muted);
+}
+.memory-avatar {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background-color: #ede7d9;
+  background-image: url("/hazel/assets/activities/fern.webp");
+  background-size: 180px 270px;
+  background-position: -8px 0;
+}
+.memory-avatar.avatar-rose {
+  background-image: url("/hazel/assets/activities/rose.webp");
+}
+.memory-title {
+  text-align: left;
+  padding: 4px 0;
+  font-weight: 700;
+}
+.memory-link,
+.record-action {
+  color: #8c535d;
+}
+.memory-excerpt {
+  white-space: pre-wrap;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+  margin: 8px 0;
+}
+.memory-body {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.memory-detail .memory-excerpt {
+  display: none;
+}
+.memory-photos {
+  display: grid;
+  gap: 6px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.photo-count-3 .photo-tile:first-child {
+  grid-column: 1/-1;
+}
+.photo-count-1 {
+  grid-template-columns: minmax(0, 1fr);
+}
+.memory-image {
+  display: grid;
+  place-items: center;
+  min-height: 68px;
+  background: #eee9de;
+  color: #6b6457;
+  font-size: 0.76rem;
+  border-radius: 4px;
+}
+.memory-image img,
+.attachment-row img {
+  display: block;
+  width: 100%;
+  max-height: 310px;
+  object-fit: contain;
+  border-radius: 4px;
+}
+.photo-count-2 img,
+.photo-count-3 .photo-tile:not(:first-child) img {
+  max-height: 180px;
+}
+.photo-zoom-button {
+  padding: 3px;
+  width: 100%;
+}
+.attachment-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 6px 0;
+}
+.attachment-row > img,
+.attachment-row > .memory-image {
+  width: 86px;
+}
+.attachment-row img {
+  max-height: 86px;
+}
+.memory-attachments,
+.reminder-options {
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 8px 10px;
+}
+.photo-picker {
+  cursor: pointer;
+  color: var(--sage-strong);
+}
+.photo-picker input {
+  width: 100%;
+}
+.photo-sheet {
+  inset: 0;
+  margin: 0 auto;
+  width: 100%;
+  max-width: none;
+  height: 100dvh;
+  max-height: none;
+  border-radius: 0;
+}
+.photo-sheet .sheet-inner {
+  min-height: 100%;
+}
+.photo-viewer {
+  overflow: auto;
+  max-height: 74dvh;
+  background: #ebe8df;
+}
+.photo-viewer .full-photo img {
+  max-height: none;
+}
+.photo-tools {
+  justify-content: center;
+}
+.new-memory {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 6px;
+  margin: 13px auto 0;
+}
+.settings-section progress {
+  width: 100%;
+  accent-color: var(--sage-strong);
 }

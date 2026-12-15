@@ -11,6 +11,8 @@ import {
 } from "./firebase";
 import { Spaces } from "./spaces";
 import { PushService, type PushEvent } from "./push";
+import { memoryApi, readBounded, reconcilePhoto } from "./memories";
+import { calendarApi, dueReminders, remind } from "./calendar";
 const jwks = createRemoteJWKSet(
   new URL(
     "https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com",
@@ -68,6 +70,45 @@ async function identity(request: Request, env: Env, db: FirestoreGateway) {
   }
 }
 export default {
+  async scheduled(_: ScheduledController, env: Env) {
+    const db = new FirestoreGateway(env);
+    const dispatch = async (uid: string, action: string, id: string) => {
+      const response = await env.GATE.get(env.GATE.idFromName(uid)).fetch(
+        "https://gate.internal/internal/" + action + "/" + id,
+        { method: "POST", headers: { "X-Hazel-Uid": uid } },
+      );
+      if (!response.ok)
+        console.warn("scheduled work failed", action, response.status);
+      await response.body?.cancel();
+    };
+    const pending = await Promise.allSettled([
+      dueReminders(db).then((rows) =>
+        Promise.all(
+          rows.map((row) =>
+            dispatch(
+              text(row, "recipient")!,
+              "reminder",
+              row.name.split("/").at(-1)!,
+            ),
+          ),
+        ),
+      ),
+      env.PHOTOS?.prepare(
+        "SELECT id,uploader_id FROM memory_photos WHERE reconcile_at<=? ORDER BY reconcile_at LIMIT 4",
+      )
+        .bind(Date.now())
+        .all<{ id: string; uploader_id: string }>()
+        .then((rows) =>
+          Promise.all(
+            rows.results.map((row) =>
+              dispatch(row.uploader_id, "photo", row.id),
+            ),
+          ),
+        ),
+    ]);
+    for (const item of pending)
+      if (item.status === "rejected") console.warn("scheduled query failed");
+  },
   async fetch(request: Request, env: Env): Promise<Response> {
     const cors = {
       "Access-Control-Allow-Origin": env.ALLOWED_ORIGIN,
@@ -102,6 +143,7 @@ export default {
             spaces: true,
             invitations: true,
             push: !!env.VAPID_PRIVATE_KEY && !!env.VAPID_PUBLIC_KEY,
+            memories: !!env.PHOTOS,
           },
         });
       if (path === "/v1/push/config" && request.method === "GET")
@@ -114,17 +156,29 @@ export default {
       if (!["GET", "POST", "DELETE"].includes(request.method))
         throw failure(405, "요청 내용을 다시 확인해주세요.");
       const user = await identity(request, env, new FirestoreGateway(env));
+      const memory = path.startsWith("/v1/memories/");
+      const calendar = path.startsWith("/v1/calendar/");
       if (
         user.shortcut &&
         (path.startsWith("/v1/spaces") ||
           path.startsWith("/v1/invites") ||
           path.startsWith("/v1/push") ||
-          path.includes("/credentials"))
+          path.includes("/credentials") ||
+          memory ||
+          calendar)
       )
         throw failure(403, "앱에서 로그인한 뒤 이용해주세요.");
-      const body = await request.text();
-      if (body.length > 4096)
-        throw failure(413, "보내려는 내용을 조금 줄여주세요.");
+      const body =
+        request.method === "GET"
+          ? undefined
+          : await readBounded(
+              request,
+              memory && path.startsWith("/v1/memories/photos/")
+                ? 200000
+                : memory || calendar
+                  ? 32000
+                  : 4096,
+            );
       const response = await env.GATE.get(env.GATE.idFromName(user.uid)).fetch(
         new Request(`https://gate.internal${path}`, {
           method: request.method,
@@ -139,7 +193,7 @@ export default {
       );
       return new Response(response.body, {
         status: response.status,
-        headers: { ...cors, "Content-Type": "application/json" },
+        headers: { ...Object.fromEntries(response.headers), ...cors },
       });
     } catch (error) {
       const e = error as Error & { status?: number };
@@ -167,6 +221,25 @@ export class UserGate {
         if (!uid) throw failure(401, "먼저 로그인해주세요.");
         const path = new URL(request.url).pathname,
           minute = Math.floor(Date.now() / 60000);
+        if (
+          path.startsWith("/internal/reminder/") ||
+          path.startsWith("/internal/photo/")
+        ) {
+          const db = new FirestoreGateway(this.env),
+            id = path.split("/").at(-1)!;
+          if (path.startsWith("/internal/photo/"))
+            await reconcilePhoto(this.env, db, id, uid);
+          else
+            await remind(
+              db,
+              new PushService(db, this.state, this.env, uid),
+              uid,
+              id,
+              (await this.state.storage.get<boolean>("calendarAlerts")) !==
+                false,
+            );
+          return json({ success: true });
+        }
         if (path === "/internal/push" && request.method === "POST") {
           const event = (await request.json()) as PushEvent;
           return json({
@@ -179,16 +252,61 @@ export class UserGate {
             ).deliver(event),
           });
         }
+        const media =
+          path.startsWith("/v1/memories/") && request.method === "GET";
+        const rateKey = media ? "mediaRate" : "rate";
         const rate = await this.state.storage.get<{
           minute: number;
           count: number;
-        }>("rate");
-        if (rate?.minute === minute && rate.count >= 20)
+        }>(rateKey);
+        if (rate?.minute === minute && rate.count >= (media ? 100 : 20))
           throw failure(429, "잠시 후 다시 시도해주세요.");
-        await this.state.storage.put("rate", {
+        await this.state.storage.put(rateKey, {
           minute,
           count: rate?.minute === minute ? rate.count + 1 : 1,
         });
+        if (path.startsWith("/v1/memories/")) {
+          const result = await memoryApi(
+            request,
+            this.env,
+            uid,
+            new FirestoreGateway(this.env),
+          );
+          return result instanceof Response
+            ? result
+            : json({ success: true, data: result });
+        }
+        if (path.startsWith("/v1/calendar/")) {
+          if (path === "/v1/calendar/alerts") {
+            if (request.method === "POST") {
+              const body = await request.json<{ enabled?: boolean }>();
+              if (typeof body.enabled !== "boolean")
+                throw failure(400, "알림 설정을 확인해주세요.");
+              await this.state.storage.put("calendarAlerts", body.enabled);
+            } else if (request.method !== "GET")
+              throw failure(405, "요청을 확인해주세요.");
+            return json({
+              success: true,
+              data: {
+                enabled:
+                  (await this.state.storage.get<boolean>("calendarAlerts")) !==
+                  false,
+              },
+            });
+          }
+          const body =
+            request.method === "POST"
+              ? await request.json<Record<string, unknown>>()
+              : {};
+          const data = await calendarApi(
+            new FirestoreGateway(this.env),
+            uid,
+            request.method,
+            path.slice("/v1/calendar/".length),
+            body,
+          );
+          return json({ success: true, data });
+        }
         let body: Record<string, unknown> = {};
         const raw = request.method === "GET" ? "" : await request.text();
         try {

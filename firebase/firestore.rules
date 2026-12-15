@@ -54,6 +54,10 @@ service cloud.firestore {
      && request.resource.data.eventType == resource.data.eventType;
     allow delete: if member(coupleId) && (resource.data.eventType == 'shared' || resource.data.ownerId == request.auth.uid);
    }
+   match /memories/{id} {
+    allow read: if member(coupleId);
+    allow write: if false;
+   }
   }
   match /{document=**} { allow read, write: if false; }
  }

@@ -24,7 +24,6 @@ import {
   doc,
   onSnapshot,
   setDoc,
-  deleteDoc,
   query,
   where,
   getDocs,
@@ -117,7 +116,9 @@ const firebaseApp = liveConfigured
     })
   : null;
 const auth = firebaseApp ? getAuth(firebaseApp) : null;
-const db: Firestore | null = firebaseApp ? getFirestore(firebaseApp) : null;
+export const db: Firestore | null = firebaseApp
+  ? getFirestore(firebaseApp)
+  : null;
 export type InviteData = { code: string; expiresAt: string };
 type ContextValue = {
   data: LocalData;
@@ -154,7 +155,11 @@ type ContextValue = {
   setPreferences: (p: Partial<Preferences>) => void;
   saveEvent: (entry: CalendarEvent) => Promise<void>;
   removeEvent: (id: string) => Promise<void>;
-  setScope: (tab: "window" | "calendar", month: string) => void;
+  setScope: (
+    tab: "window" | "calendar",
+    month: string,
+    months?: number,
+  ) => void;
   exportData: () => Promise<void>;
 };
 const Context = createContext<ContextValue | null>(null);
@@ -180,6 +185,7 @@ export function Store({ children }: { children: ReactNode }) {
   const [scope, setScopeState] = useState({
     tab: "window",
     month: DateTime.now().toFormat("yyyy-MM"),
+    months: 1,
   });
   const [visible, setVisible] = useState(!document.hidden);
   useEffect(() => {
@@ -359,7 +365,11 @@ export function Store({ children }: { children: ReactNode }) {
           where(
             "localStartDate",
             "<=",
-            monthStart.endOf("month").plus({ days: 2 }).toISODate(),
+            monthStart
+              .plus({ months: (scope.months ?? 1) - 1 })
+              .endOf("month")
+              .plus({ days: 14 })
+              .toISODate(),
           ),
         ),
         (snap) =>
@@ -468,11 +478,7 @@ export function Store({ children }: { children: ReactNode }) {
       return;
     }
     assertOnline();
-    await setDoc(doc(db!, `${root}/events/${entry.id}`), {
-      ...entry,
-      coupleId: coupleId!,
-      serverUpdatedAt: serverTimestamp(),
-    });
+    await callApi("/v1/calendar/" + entry.id, entry);
   };
   const removeEvent = async (id: string) => {
     const existing = data.events.find((e) => e.id === id);
@@ -489,7 +495,7 @@ export function Store({ children }: { children: ReactNode }) {
       return;
     }
     assertOnline();
-    await deleteDoc(doc(db!, `${root}/events/${id}`));
+    await callApi("/v1/calendar/" + id, {}, "DELETE");
   };
   const exportData = async () => {
     let events = data.events;
@@ -523,13 +529,17 @@ export function Store({ children }: { children: ReactNode }) {
     a.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
-  async function callApi(path: string, body: Record<string, unknown>) {
+  async function callApi(
+    path: string,
+    body: Record<string, unknown>,
+    method = "POST",
+  ) {
     if (!auth?.currentUser?.emailVerified)
       throw Error("이메일 인증을 먼저 완료해주세요.");
     if (!env.VITE_API_URL)
       throw Error("지금은 연결할 수 없어요. 잠시 후 다시 시도해주세요.");
     const response = await fetch(env.VITE_API_URL.replace(/\/$/, "") + path, {
-      method: "POST",
+      method,
       signal: AbortSignal.timeout(15000),
       headers: {
         Authorization: "Bearer " + (await auth.currentUser.getIdToken()),
@@ -653,9 +663,11 @@ export function Store({ children }: { children: ReactNode }) {
           })),
         saveEvent,
         removeEvent,
-        setScope: (tab, month) =>
+        setScope: (tab, month, months = 1) =>
           setScopeState((old) =>
-            old.tab === tab && old.month === month ? old : { tab, month },
+            old.tab === tab && old.month === month && old.months === months
+              ? old
+              : { tab, month, months },
           ),
         exportData,
       }}

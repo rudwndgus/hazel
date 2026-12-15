@@ -159,6 +159,29 @@ describe.skipIf(!enabled)("Firestore access boundaries", () => {
         throw Error("Legacy record changed");
     });
   });
+  it("shares new records only with verified members and routes edits through the Worker", async () => {
+    const path = "couples/pair/memories/record";
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), path), {
+        authorId: "alice",
+        photoIds: [],
+      });
+    });
+    for (const uid of ["alice", "bob"]) {
+      const db = env
+        .authenticatedContext(uid, { email_verified: true })
+        .firestore();
+      await assertSucceeds(getDoc(doc(db, path)));
+      await assertFails(deleteDoc(doc(db, path)));
+      await assertFails(
+        setDoc(doc(db, path), { authorId: uid, photoIds: ["private"] }),
+      );
+    }
+    const outsider = env
+      .authenticatedContext("outsider", { email_verified: true })
+      .firestore();
+    await assertFails(getDoc(doc(outsider, path)));
+  });
   it("protects personal events while allowing shared edits and preserving owner", async () => {
     const a = env
       .authenticatedContext("alice", {

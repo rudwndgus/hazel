@@ -16,7 +16,9 @@ export type PushEvent = {
   id: string;
   coupleId: string;
   senderUid: string;
-  kind: "activity" | "call" | "test";
+  kind: "activity" | "call" | "test" | "reminder";
+  body?: string;
+  url?: string;
 };
 interface PushState {
   storage: {
@@ -157,7 +159,8 @@ export class PushService {
     if (
       coupleId !== event.coupleId ||
       !members.includes(event.senderUid) ||
-      (event.kind !== "test" &&
+      (event.kind === "reminder" && event.senderUid !== this.uid) ||
+      ((event.kind === "activity" || event.kind === "call") &&
         (members.length !== 2 || event.senderUid === this.uid))
     )
       return { accepted: 0, failed: 0 };
@@ -165,26 +168,31 @@ export class PushService {
       (await this.state.storage.get<Record<string, number>>("pushEvents")) ||
       {};
     if (seen[event.id]) return { accepted: 0, failed: 0 };
-    await this.state.storage.put("pushEvents", {
-      ...Object.fromEntries(
-        Object.entries(seen)
-          .filter(([, at]) => Date.now() - at < 86400000)
-          .slice(-99),
-      ),
-      [event.id]: Date.now(),
-    });
-    const sender = await this.db.get(
-      `couples/${coupleId}/members/${event.senderUid}`,
-    );
+    const remember = () =>
+      this.state.storage.put("pushEvents", {
+        ...Object.fromEntries(
+          Object.entries(seen)
+            .filter(([, at]) => Date.now() - at < 86400000)
+            .slice(-99),
+        ),
+        [event.id]: Date.now(),
+      });
+    if (event.kind !== "reminder") await remember();
+    const sender =
+      event.kind === "reminder"
+        ? undefined
+        : await this.db.get(`couples/${coupleId}/members/${event.senderUid}`);
     const name = text(sender, "name") || "상대방";
     const body =
-      event.kind === "test"
-        ? "알림을 받을 준비가 됐어요."
-        : event.kind === "activity"
-          ? `${name}님이 ${activityCopy[text(sender, "activity") || "idle"] || "상태를 바꿨어요"}.`
-          : sender?.fields.callAvailable?.booleanValue
-            ? `${name}님이 지금 통화할 수 있어요.`
-            : `${name}님은 지금 통화가 어려워요.`;
+      event.kind === "reminder"
+        ? event.body || "일정 시간이 다가왔어요."
+        : event.kind === "test"
+          ? "알림을 받을 준비가 됐어요."
+          : event.kind === "activity"
+            ? `${name}님이 ${activityCopy[text(sender, "activity") || "idle"] || "상태를 바꿨어요"}.`
+            : sender?.fields.callAvailable?.booleanValue
+              ? `${name}님이 지금 통화할 수 있어요.`
+              : `${name}님은 지금 통화가 어려워요.`;
     const devices =
       (await this.state.storage.get<string[]>("pushDevices")) || [];
     let accepted = 0,
@@ -214,7 +222,7 @@ export class PushService {
                 title: "HAZEL",
                 body,
                 tag: `hazel-${event.kind}`,
-                url: "./#/",
+                url: event.kind === "reminder" ? event.url : "./#/",
               }),
               options: { ttl: 180, urgency: "high" },
             },
@@ -250,6 +258,7 @@ export class PushService {
       }),
     );
     for (const endpoint of expired) await this.remove(endpoint);
+    if (event.kind === "reminder" && accepted) await remember();
     return { accepted, failed };
   }
 }

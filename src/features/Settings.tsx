@@ -6,6 +6,8 @@ import { cityName, userMessage } from "../lib/labels";
 import { Modal } from "../components/Modal";
 import { DisconnectSpace } from "../components/DisconnectSpace";
 import { NotificationSettings } from "../components/NotificationSettings";
+import { MemoryStorage } from "../components/MemoryStorage";
+import { useNavigate } from "react-router-dom";
 const cities = [
   {
     city: "New York",
@@ -37,6 +39,7 @@ const cities = [
   },
 ];
 export function Settings({ close }: { close: () => void }) {
+  const navigate = useNavigate();
   const store = useStore();
   const [person, setPerson] = useState({ ...store.me });
   const [busy, setBusy] = useState(false);
@@ -295,6 +298,14 @@ export function Settings({ close }: { close: () => void }) {
           </small>
         </section>
         {!store.demo && <NotificationSettings store={store} />}
+        {!store.demo && (
+          <MemoryStorage
+            manage={() => {
+              close();
+              navigate("/calendar?photos=mine");
+            }}
+          />
+        )}
         <section className="settings-section">
           <h3>기록 보관</h3>
           <p className="connection-state">
