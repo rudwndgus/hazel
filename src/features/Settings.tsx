@@ -247,7 +247,7 @@ export function Settings({ close }: { close: () => void }) {
                 }
               }}
             >
-              {copied ? "주소를 복사했어요" : "앱 주소 복사"}
+              {copied ? "✓ 복사됨!" : "앱 주소 복사"}
             </button>
             <DisconnectSpace store={store} done={close} />
           </section>

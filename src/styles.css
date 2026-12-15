@@ -6,18 +6,18 @@
   font-synthesis: none;
   font-size: 16px;
   color-scheme: light;
-  --canvas: #d9e1d2;
-  --paper: #eaf0e2;
-  --surface: #e0e8d7;
-  --surface-raised: #f5f7ef;
-  --ink: #474b44;
-  --muted: #73796e;
-  --line: #e0e3da;
-  --sage: #75866f;
-  --sage-strong: #63765d;
-  --sage-soft: #e9eee4;
-  --sage-border: #afbea5;
-  --wood: #8c7e70;
+  --canvas: #e6d9ce;
+  --paper: #f5ece3;
+  --surface: #ebddd0;
+  --surface-raised: #fffbf6;
+  --ink: #463831;
+  --muted: #766257;
+  --line: #e6d6c9;
+  --sage: #926c55;
+  --sage-strong: #78523e;
+  --sage-soft: #f3e6da;
+  --sage-border: #c8ac96;
+  --wood: #896b58;
   --rose: #b9828b;
   --error: #9d5b57;
 }
@@ -121,7 +121,7 @@ main {
   max-width: 480px;
   min-height: 100dvh;
   margin: 0 auto;
-  box-shadow: 0 0 70px #45503d0d;
+  box-shadow: 0 0 70px #5b39250d;
   padding-bottom: calc(92px + env(safe-area-inset-bottom));
 }
 .app-shell > * {
@@ -267,7 +267,7 @@ main {
 .segmented button[aria-pressed="true"] {
   color: var(--ink);
   background: var(--paper);
-  box-shadow: 0 1px 3px #45503d0d;
+  box-shadow: 0 1px 3px #5b39250d;
 }
 .weather-label {
   display: flex;
@@ -289,7 +289,7 @@ main {
   position: absolute;
   inset: 8% 5% 0;
   border-radius: 50%;
-  background: radial-gradient(ellipse, #dfe5d970, transparent 70%);
+  background: radial-gradient(ellipse, #dcc8b770, transparent 70%);
   z-index: -1;
 }
 .room-location {
@@ -348,7 +348,7 @@ main {
   background: var(--sage-soft);
   color: var(--wood);
   font-size: 0.875rem;
-  box-shadow: 0 2px 0 #45503d0d;
+  box-shadow: 0 2px 0 #5b39250d;
 }
 .call-area {
   margin: 25px 26px 0;
@@ -397,7 +397,7 @@ main {
   width: 42px;
   min-height: 24px;
   height: 24px;
-  background: #e1e5dd;
+  background: #e7d6c7;
   border: 1px solid var(--line);
   border-radius: 20px;
   padding: 3px;
@@ -408,11 +408,11 @@ main {
   height: 16px;
   border-radius: 50%;
   background: var(--surface-raised);
-  box-shadow: 0 1px 3px #45503d1c;
+  box-shadow: 0 1px 3px #5b39251c;
   transition: transform 0.2s;
 }
 .switch.on {
-  background: #8c9b83;
+  background: #ac8064;
   border-color: var(--sage-strong);
 }
 .switch.on span {
@@ -439,10 +439,10 @@ main {
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 12px;
   align-items: center;
-  background: #f9faf6e8;
+  background: #fffaf5e8;
   backdrop-filter: blur(15px);
   border-top: 1px solid var(--line);
-  box-shadow: 0 -3px 14px #45503d0d;
+  box-shadow: 0 -3px 14px #5b39250d;
 }
 .bottom-nav a {
   display: flex;
@@ -464,7 +464,7 @@ main {
 .bottom-nav a.active {
   color: var(--ink);
   background: var(--sage-soft);
-  box-shadow: inset 0 0 0 1px #dfe5d9;
+  box-shadow: inset 0 0 0 1px #dcc8b7;
   border-radius: 5px;
 }
 .page {
@@ -510,7 +510,7 @@ main {
   justify-content: center;
   gap: 8px;
   font-size: 0.875rem;
-  box-shadow: 0 2px 0 #45503d0d;
+  box-shadow: 0 2px 0 #5b39250d;
 }
 .primary:hover {
   background: var(--sage-strong);
@@ -547,11 +547,11 @@ main {
   margin: auto auto 0;
   background: var(--paper);
   color: var(--ink);
-  box-shadow: 0 -10px 70px #45503d1c;
+  box-shadow: 0 -10px 70px #5b39251c;
   overflow-y: auto;
 }
 .sheet::backdrop {
-  background: #37403366;
+  background: #34251e66;
   backdrop-filter: blur(3px);
 }
 .sheet-inner {
@@ -563,7 +563,7 @@ main {
   width: 32px;
   height: 3px;
   margin: 0 auto 12px;
-  background: #e1e5dd;
+  background: #e7d6c7;
   border-radius: 3px;
 }
 .sheet-header {
@@ -751,7 +751,7 @@ legend {
   background: var(--paper);
   padding: 24px 10px 14px;
   border-radius: 3px;
-  box-shadow: 3px 4px 0 #45503d0d;
+  box-shadow: 3px 4px 0 #5b39250d;
   margin-top: 9px;
 }
 .calendar-binding {
@@ -872,7 +872,7 @@ legend {
 .event-item {
   padding: 14px 15px;
   border-left: 3px solid var(--event-color);
-  background: #f4f5f0;
+  background: #fcf5ed;
   margin-bottom: 12px;
 }
 .event-item small {
@@ -1164,7 +1164,7 @@ html[data-motion="off"] * {
 }
 .paper-calendar {
   border-radius: 9px;
-  box-shadow: 0 3px 12px #45503d08;
+  box-shadow: 0 3px 12px #5b392508;
 }
 .calendar-grid .other-month {
   opacity: 0.55;
@@ -1368,10 +1368,10 @@ body,
   width: 11px;
   height: 3px;
   border-radius: 2px;
-  background: #667a62;
+  background: #805942;
 }
 .event-item.future-event {
-  background: #e1eadb;
+  background: #f1dfcc;
 }
 .event-item.past-event {
   background: #f7f3e8;
@@ -1401,7 +1401,7 @@ body,
 }
 .countdown {
   font-weight: 700;
-  color: #556b50;
+  color: #704c35;
 }
 .linked-records {
   margin: 8px 0 12px 12px;
@@ -1567,4 +1567,51 @@ body,
 .settings-section progress {
   width: 100%;
   accent-color: var(--sage-strong);
+}
+
+.shortcut-install {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  text-decoration: none;
+  font-weight: 600;
+}
+.notification-settings details > details {
+  margin-block: 16px;
+  padding: 12px 14px;
+  background: var(--surface-raised);
+  border-radius: 12px;
+}
+.shortcut-guide {
+  background: var(--surface-raised);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 6px 14px 12px;
+  font-size: 0.82rem;
+}
+.shortcut-guide div {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  min-height: 38px;
+  border-bottom: 1px solid var(--line);
+}
+.shortcut-guide div:last-of-type {
+  border: none;
+}
+.shortcut-guide span {
+  color: #376da5;
+}
+.shortcut-guide strong,
+.shortcut-guide small {
+  width: 48%;
+  display: block;
+  margin-left: auto;
+  color: var(--sage-strong);
+}
+.shortcut-guide strong {
+  padding: 5px 9px;
+  border-radius: 6px;
+  border: 1px solid var(--sage);
+  background: var(--sage-soft);
 }

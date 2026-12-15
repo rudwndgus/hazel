@@ -110,9 +110,9 @@ function display(c: Ctx, work: boolean, t: number) {
   c.restore();
 }
 export type Art = {
-  room: HTMLImageElement;
+  room: CanvasImageSource;
   actor: HTMLCanvasElement;
-  props?: HTMLImageElement;
+  props?: CanvasImageSource;
 };
 export function draw(
   c: Ctx,

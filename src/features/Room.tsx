@@ -3,7 +3,7 @@ import { Maximize2, Minimize2 } from "lucide-react";
 import { DateTime } from "luxon";
 import { activities, type Activity, type Person, type Weather } from "../types";
 import { camera, ease, mix, overview, scenes, type View } from "./room/scenes";
-import { avatar, load } from "./room/assets";
+import { avatar, interior } from "./room/assets";
 import { draw } from "./room/draw";
 import { route } from "./room/path";
 export { route } from "./room/path";
@@ -74,10 +74,10 @@ export function Room({
     observer.observe(el);
     document.addEventListener("visibilitychange", schedule);
     Promise.all([
-      load(scene.room),
+      interior(scene.room, person.avatar),
       avatar(person),
       ["sleeping", "eating", "studying"].includes(a)
-        ? load("props")
+        ? interior("props", person.avatar)
         : undefined,
     ])
       .then(([room, actor, props]) => {
