@@ -1,4 +1,4 @@
-﻿import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   BookOpen,
   Heart,
@@ -575,9 +575,19 @@ export function MemoryEditor({
 }
 export const RecordMark = ({ linked }: { linked: boolean }) =>
   linked ? (
-    <Heart size={10} aria-label="함께한 추억" />
+    <Heart
+      className="linked-mark"
+      size={12}
+      fill="currentColor"
+      aria-hidden="true"
+    />
   ) : (
-    <BookOpen size={10} aria-label="일기" />
+    <BookOpen
+      className="journal-mark"
+      size={12}
+      strokeWidth={2.6}
+      aria-hidden="true"
+    />
   );
 export async function deleteMemory(
   store: ReturnType<typeof useStore>,

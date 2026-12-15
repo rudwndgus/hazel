@@ -80,7 +80,7 @@ export function Calendar() {
   const monthKey = month.toFormat("yyyy-MM");
   const memories = useMemories(
     monthKey,
-    mode === "우리의 기록" ? pages : 180,
+    pages,
     mode === "달력",
     mode !== "다가오는 날",
   );
@@ -97,7 +97,13 @@ export function Calendar() {
               .toMillis()
         : eventOnDate(event, selected, me.timezone),
     )
-    .sort((a, b) => eventStart(a) - eventStart(b));
+    .sort(
+      (a, b) =>
+        (mode === "달력" ? Number(b.allDay) - Number(a.allDay) : 0) ||
+        eventStart(a) - eventStart(b) ||
+        a.title.localeCompare(b.title, "ko") ||
+        a.id.localeCompare(b.id),
+    );
   const detail = records.find((record) => record.id === open);
   useEffect(() => {
     store.setScope(
@@ -183,6 +189,17 @@ export function Calendar() {
         (!managePhotos || record.photoIds.length > 0)
       : record.localDate === selected,
   );
+  const eventOrder = new Map(entries.map((event, index) => [event.id, index]));
+  const linked = visibleRecords
+    .filter((record) => record.eventId)
+    .sort(
+      (a, b) =>
+        (eventOrder.get(a.eventId) ?? entries.length) -
+          (eventOrder.get(b.eventId) ?? entries.length) ||
+        a.eventId.localeCompare(b.eventId) ||
+        a.createdAt.localeCompare(b.createdAt),
+    );
+  const journals = visibleRecords.filter((record) => !record.eventId);
   const renderRecord = (record: Memory) => (
     <MemoryCard
       key={record.id}
@@ -253,28 +270,49 @@ export function Calendar() {
                   const daily = records.filter(
                     (record) => record.localDate === date,
                   );
+                  const linkedCount = daily.filter(
+                    (record) => record.eventId,
+                  ).length;
+                  const journalCount = daily.length - linkedCount;
                   return (
                     <button
                       key={date}
                       aria-pressed={date === selected}
                       aria-current={date === current ? "date" : undefined}
-                      aria-label={`${date}${events.length ? `, 일정 ${events.length}개` : ""}${daily.length ? `, 기록 ${daily.length}개` : ""}`}
+                      aria-label={[
+                        date,
+                        events.length && `일정 ${events.length}개`,
+                        linkedCount && `연결된 일기 ${linkedCount}개`,
+                        journalCount && `일기 ${journalCount}개`,
+                      ]
+                        .filter(Boolean)
+                        .join(", ")}
                       className={`${day.month !== month.month ? "other-month" : ""} ${date === current ? "is-today" : ""}`}
                       onClick={() => select(date)}
                     >
                       <span>{day.day}</span>
-                      <span className="day-marks">
-                        {!!events.length && <i aria-label="일정" />}
-                        {daily.some((record) => !record.eventId) && (
-                          <RecordMark linked={false} />
-                        )}
-                        {daily.some((record) => record.eventId) && (
-                          <RecordMark linked />
-                        )}
+                      <span className="day-marks" aria-hidden="true">
+                        {!!events.length && <i className="schedule-mark" />}
+                        {!!linkedCount && <RecordMark linked />}
+                        {!!journalCount && <RecordMark linked={false} />}
                       </span>
                     </button>
                   );
                 })}
+              </div>
+              <div className="calendar-key">
+                <span>
+                  <i className="schedule-mark" />
+                  일정
+                </span>
+                <span>
+                  <RecordMark linked />
+                  연결된 일기
+                </span>
+                <span>
+                  <RecordMark linked={false} />
+                  일기
+                </span>
               </div>
             </>
           )}
@@ -353,14 +391,12 @@ export function Calendar() {
               </button>
             </div>
           </div>
-          {mode === "달력" &&
-            canWrite &&
-            visibleRecords
-              .filter(
-                (record) =>
-                  !entries.some((event) => event.id === record.eventId),
-              )
-              .map(renderRecord)}
+          {mode === "달력" && entries.length > 0 && (
+            <h3 className="day-group">
+              <i className="schedule-mark" />
+              일정 <small>{entries.length}</small>
+            </h3>
+          )}
           <div className="event-list">
             {entries.map((event) => {
               const status = event.completionStatus ?? "pending",
@@ -374,9 +410,6 @@ export function Calendar() {
                   ? me.name
                   : partner.name;
               const creator = data.people.find((p) => p.id === event.createdBy);
-              const related = visibleRecords.filter(
-                (record) => record.eventId === event.id,
-              );
               const eventDay = event.allDay
                 ? event.localStartDate
                 : DateTime.fromISO(event.startsAtUtc)
@@ -511,25 +544,39 @@ export function Calendar() {
                       </div>
                     )}
                   </article>
-                  {related.length > 0 && (
-                    <div className="linked-records">
-                      {related.map(renderRecord)}
-                    </div>
-                  )}
                 </div>
               );
             })}
-            {!entries.length && (
-              <div className="empty small">
-                <CalendarDays size={24} strokeWidth={1} />
-                <p>
-                  {mode === "다가오는 날"
-                    ? "이 기간에 예정된 일정이 없어요."
-                    : "등록된 일정이 없어요."}
-                </p>
-              </div>
-            )}
+            {!entries.length &&
+              (mode === "다가오는 날" || !visibleRecords.length) && (
+                <div className="empty small">
+                  <CalendarDays size={24} strokeWidth={1} />
+                  <p>
+                    {mode === "다가오는 날"
+                      ? "이 기간에 예정된 일정이 없어요."
+                      : "등록된 일정이 없어요."}
+                  </p>
+                </div>
+              )}
           </div>
+          {mode === "달력" && linked.length > 0 && (
+            <section className="linked-records">
+              <h3 className="day-group">
+                <RecordMark linked />
+                일정에 연결된 일기 <small>{linked.length}</small>
+              </h3>
+              {linked.map(renderRecord)}
+            </section>
+          )}
+          {mode === "달력" && journals.length > 0 && (
+            <section className="daily-journals">
+              <h3 className="day-group">
+                <RecordMark linked={false} />
+                일기 <small>{journals.length}</small>
+              </h3>
+              {journals.map(renderRecord)}
+            </section>
+          )}
           {mode === "다가오는 날" && (
             <button
               className="full-button"

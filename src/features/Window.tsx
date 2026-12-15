@@ -16,17 +16,17 @@ import { Modal } from "../components/Modal";
 import { Room } from "./Room";
 import { cityName, userMessage } from "../lib/labels";
 const symbols: Record<Activity, string> = {
-  idle: "✦",
-  eating: "♧",
-  working: "▤",
-  sleeping: "☾",
-  relaxing: "☕",
-  playing: "✥",
-  exercising: "🏋",
-  studying: "▥",
-  away: "⌂",
-  commuting: "↝",
-  missing: "♡",
+  idle: "🏠",
+  eating: "🍽️",
+  working: "💻",
+  sleeping: "💤",
+  relaxing: "🛋️",
+  playing: "🎮",
+  exercising: "🏋️",
+  studying: "📚",
+  away: "🛍️",
+  commuting: "🚗",
+  missing: "🤍",
 };
 export function Window() {
   const store = useStore();
@@ -223,7 +223,9 @@ export function Window() {
       )}
       <div className="activity-controls">
         <div className="activity-line">
-          <div className="activity-symbol">{symbols[person.activity]}</div>
+          <div className="activity-symbol" aria-hidden="true">
+            {symbols[person.activity]}
+          </div>
           <div>
             <h1>
               {demo && room === "partner"
@@ -314,7 +316,7 @@ export function Window() {
                 aria-pressed={me.activity === key}
                 onClick={() => changeActivity(key as Activity)}
               >
-                <span>{symbols[key as Activity]}</span>
+                <span aria-hidden="true">{symbols[key as Activity]}</span>
                 {name}
                 {me.activity === key && (
                   <Check className="selected-check" size={12} />

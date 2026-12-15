@@ -360,7 +360,9 @@ export function Store({ children }: { children: ReactNode }) {
           where(
             "localEndDate",
             ">=",
-            monthStart.minus({ days: 2 }).toISODate(),
+            monthStart
+              .minus({ days: (monthStart.weekday % 7) + 2 })
+              .toISODate(),
           ),
           where(
             "localStartDate",
@@ -368,7 +370,7 @@ export function Store({ children }: { children: ReactNode }) {
             monthStart
               .plus({ months: (scope.months ?? 1) - 1 })
               .endOf("month")
-              .plus({ days: 14 })
+              .plus({ days: 16 })
               .toISODate(),
           ),
         ),

@@ -1,4 +1,4 @@
-﻿import { useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import {
   collection,
   limit,
@@ -63,13 +63,14 @@ export function useMemories(
     error?: string;
   }>({ scope: "", records: [] });
   const [version, refresh] = useState(0);
-  const start = DateTime.fromISO(month + "-01")
-    .minus({ days: includeAdjacent ? 7 : 0 })
-    .toISODate()!;
-  const end = DateTime.fromISO(month + "-01")
-    .endOf("month")
-    .plus({ days: includeAdjacent ? 14 : 0 })
-    .toISODate()!;
+  const first = DateTime.fromISO(month + "-01");
+  const startDay = includeAdjacent
+    ? first.minus({ days: first.weekday % 7 })
+    : first;
+  const start = startDay.toISODate()!;
+  const end = (
+    includeAdjacent ? startDay.plus({ days: 41 }) : first.endOf("month")
+  ).toISODate()!;
   useEffect(() => {
     if (!enabled) return;
     if (demo) {
@@ -80,7 +81,7 @@ export function useMemories(
             (record) => record.localDate >= start && record.localDate <= end,
           )
           .sort((a, b) => b.localDate.localeCompare(a.localDate))
-          .slice(0, count + 1),
+          .slice(0, includeAdjacent ? undefined : count + 1),
       });
       return;
     }
@@ -91,7 +92,7 @@ export function useMemories(
         where("localDate", ">=", start),
         where("localDate", "<=", end),
         orderBy("localDate", "desc"),
-        limit(count + 1),
+        ...(includeAdjacent ? [] : [limit(count + 1)]),
       ),
       (snapshot) =>
         setState({
@@ -185,7 +186,9 @@ export async function compressPhoto(file: File) {
           continue;
         if (blob.type === "image/webp") return blob;
         if (blob.type === "image/jpeg") {
-          const clean = cleanCanvasJpeg(new Uint8Array(await blob.arrayBuffer()));
+          const clean = cleanCanvasJpeg(
+            new Uint8Array(await blob.arrayBuffer()),
+          );
           return new Blob([new Uint8Array(clean)], { type: "image/jpeg" });
         }
       }
