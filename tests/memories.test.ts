@@ -1,6 +1,6 @@
-﻿import { it, expect } from "vitest";
+import { it, expect } from "vitest";
 import sharp from "sharp";
-import { imageFormat } from "../worker/src/image-format";
+import { imageFormat, stripColorProfile } from "../worker/src/image-format";
 import { readBounded } from "../worker/src/memories";
 import { zipFiles } from "../src/lib/backup";
 it("accepts compressed static photos and rejects metadata and oversized dimensions", async () => {
@@ -25,7 +25,7 @@ it("accepts compressed static photos and rejects metadata and oversized dimensio
     .withMetadata({ orientation: 6 })
     .jpeg()
     .toBuffer();
-  expect(() => imageFormat(tagged)).toThrow();
+  expect(() => imageFormat(stripColorProfile(tagged))).toThrow();
   const huge = await image.clone().resize(1400, 1400).webp().toBuffer();
   expect(() => imageFormat(huge)).toThrow();
 });
@@ -50,4 +50,25 @@ it("writes a ZIP directory with paths and matching CRC for backup", async () => 
   expect(
     new TextDecoder().decode(data.subarray(directory + 46, data.length - 22)),
   ).toBe("hazel.json");
+});
+
+it("accepts browser-encoded WebP and JPEG after removing color profiles", async () => {
+  const input = sharp({
+    create: { width: 120, height: 50, channels: 3, background: "#91a271" },
+  });
+  for (const kind of ["webp", "jpeg"] as const) {
+    const photo = await input
+      .clone()
+      .withIccProfile("srgb")
+      .toFormat(kind)
+      .toBuffer();
+    const clean = stripColorProfile(new Uint8Array(photo));
+    expect(clean.byteLength).toBeLessThan(photo.byteLength);
+    expect(imageFormat(clean)).toEqual({
+      mime: "image/" + kind,
+      width: 120,
+      height: 50,
+    });
+    expect((await sharp(clean).metadata()).icc).toBeUndefined();
+  }
 });

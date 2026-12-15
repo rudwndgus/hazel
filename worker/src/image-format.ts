@@ -1,4 +1,70 @@
-﻿import { failure } from "./firebase";
+import { failure } from "./firebase";
+
+/** Drop color profiles inserted by Canvas encoders before storing the image. */
+export function stripColorProfile(bytes: Uint8Array) {
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const ascii = (start: number, length: number) =>
+    String.fromCharCode(...bytes.subarray(start, start + length));
+  const keep: Uint8Array[] = [];
+  const webp =
+    bytes.length >= 12 &&
+    ascii(0, 4) === "RIFF" &&
+    ascii(8, 4) === "WEBP" &&
+    view.getUint32(4, true) === bytes.length - 8;
+  let removed = false;
+  if (webp) {
+    keep.push(bytes.subarray(0, 12));
+    let cursor = 12;
+    while (cursor + 8 <= bytes.length) {
+      const length = view.getUint32(cursor + 4, true),
+        end = cursor + 8 + length + (length % 2);
+      if (end > bytes.length) return bytes;
+      const kind = ascii(cursor, 4);
+      if (kind === "ICCP") removed = true;
+      else if (kind === "VP8X" && length === 10) {
+        if (bytes[cursor + 8] & 0x20) removed = true;
+        const header = bytes.slice(cursor, end);
+        header[8] &= ~0x20;
+        keep.push(header);
+      } else keep.push(bytes.subarray(cursor, end));
+      cursor = end;
+    }
+    if (cursor !== bytes.length) return bytes;
+  } else if (bytes[0] === 0xff && bytes[1] === 0xd8) {
+    keep.push(bytes.subarray(0, 2));
+    let cursor = 2;
+    for (;;) {
+      if (cursor + 4 >= bytes.length || bytes[cursor] !== 0xff) return bytes;
+      const marker = bytes[cursor + 1];
+      if (marker === 0xda) {
+        keep.push(bytes.subarray(cursor));
+        break;
+      }
+      const size = view.getUint16(cursor + 2),
+        end = cursor + 2 + size;
+      if (size < 2 || end >= bytes.length) return bytes;
+      if (
+        marker === 0xe2 &&
+        size >= 16 &&
+        ascii(cursor + 4, 12) === "ICC_PROFILE\0"
+      )
+        removed = true;
+      else keep.push(bytes.subarray(cursor, end));
+      cursor = end;
+    }
+  }
+  if (!removed) return bytes;
+  const result = new Uint8Array(
+    keep.reduce((size, part) => size + part.length, 0),
+  );
+  let offset = 0;
+  for (const part of keep) {
+    result.set(part, offset);
+    offset += part.length;
+  }
+  if (webp) new DataView(result.buffer).setUint32(4, result.length - 8, true);
+  return result;
+}
 
 export function imageFormat(bytes: Uint8Array) {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
