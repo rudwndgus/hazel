@@ -5,6 +5,7 @@ import { useStore, liveConfigured } from "../lib/store";
 import { cityName, userMessage } from "../lib/labels";
 import { Modal } from "../components/Modal";
 import { DisconnectSpace } from "../components/DisconnectSpace";
+import { ShortcutSettings } from "../components/ShortcutSettings";
 import { NotificationSettings } from "../components/NotificationSettings";
 import { MemoryStorage } from "../components/MemoryStorage";
 import { useNavigate } from "react-router-dom";
@@ -298,6 +299,7 @@ export function Settings({ close }: { close: () => void }) {
           </small>
         </section>
         {!store.demo && <NotificationSettings store={store} />}
+        {!store.demo && <ShortcutSettings store={store} />}
         {!store.demo && (
           <MemoryStorage
             manage={() => {

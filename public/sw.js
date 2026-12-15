@@ -1,4 +1,4 @@
-const VERSION = "hazel-v6";
+const VERSION = "hazel-v7";
 self.addEventListener("install", (event) => {
   event.waitUntil(
     caches
@@ -72,14 +72,14 @@ self.addEventListener("push", (event) => {
   if (!message || typeof message.body !== "string") return;
   const scope = self.registration.scope;
   const route = typeof message.url === "string" &&
-    /^\.\/#\/calendar\?date=\d{4}-\d{2}-\d{2}&event=[a-f0-9-]{36}$/.test(message.url)
+    /^\.\/#\/calendar\?date=\d{4}-\d{2}-\d{2}&(?:event|photo)=[a-f0-9-]{36}$/.test(message.url)
     ? message.url : "./#/";
   event.waitUntil(
     self.registration.showNotification("HAZEL", {
       body: message.body.slice(0, 240),
       icon: new URL("icon-192.png", scope).href,
       badge: new URL("icon.svg", scope).href,
-      tag: ["hazel-activity", "hazel-call", "hazel-test", "hazel-reminder"].includes(message.tag)
+      tag: ["hazel-activity", "hazel-call", "hazel-test", "hazel-reminder","hazel-photo","hazel-event"].includes(message.tag)
         ? message.tag
         : "hazel-update",
       renotify: true,

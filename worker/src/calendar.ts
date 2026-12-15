@@ -36,12 +36,13 @@ export async function calendarApi(
   method: string,
   rawId: string,
   body: Record<string, unknown>,
+  notify?: import("./push").PartnerUpdate,
 ) {
   const id = requiredId(rawId);
   const { coupleId, members } = await new Spaces(db).membership(uid);
   const root = `couples/${coupleId}`,
     path = `${root}/events/${id}`;
-  return db.transact(async (transaction) => {
+  const saved = await db.transact(async (transaction) => {
     const space = await db.get(root, transaction);
     if (!strings(space, "memberIds").includes(uid))
       throw failure(403, "연결을 확인해주세요.");
@@ -58,7 +59,7 @@ export async function calendarApi(
     if (method === "DELETE")
       return {
         writes: current ? [...previousJobs, { delete: db.name(path) }] : [],
-        result: { id },
+        result: { id, added: "" },
       };
     if (eventType !== "shared" && eventType !== "personal")
       throw failure(400, "일정 종류를 골라주세요.");
@@ -159,7 +160,7 @@ export async function calendarApi(
       fields.completedBy = current?.fields.completedBy ?? str(uid);
     }
     return {
-      result: { id },
+      result: { id, added: !current && status === "pending" ? startDate : "" },
       writes: [
         ...previousJobs,
         db.write(path, fields, { serverTimes: ["serverUpdatedAt"] }),
@@ -169,6 +170,8 @@ export async function calendarApi(
       ],
     };
   });
+  if (saved.added) notify?.(coupleId, members, "event", saved.added, id);
+  return { id };
 }
 
 export async function dueReminders(db: FirestoreGateway) {

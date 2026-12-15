@@ -80,8 +80,9 @@ export async function memoryApi(
   env: Env,
   uid: string,
   db: FirestoreGateway,
+  notify?: import("./push").PartnerUpdate,
 ) {
-  const { coupleId } = await new Spaces(db).membership(uid);
+  const { coupleId, members } = await new Spaces(db).membership(uid);
   const root = `couples/${coupleId}`;
   const path = new URL(request.url).pathname;
   const parts = path.split("/").slice(3);
@@ -287,6 +288,8 @@ export async function memoryApi(
       .run();
   if (fields) await db.commit([db.write(target, fields)]);
   else if (previous) await db.commit([{ delete: db.name(target) }]);
+  if (fields && keep.some((photo) => !before.includes(photo)))
+    notify?.(coupleId, members, "photo", fields.localDate.stringValue!, id);
   return { id };
 }
 

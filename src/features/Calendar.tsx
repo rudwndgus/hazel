@@ -51,7 +51,8 @@ export function Calendar() {
     { data, me, partner } = store;
   const [params, setParams] = useSearchParams(),
     linkedDate = params.get("date"),
-    linkedEvent = params.get("event");
+    linkedEvent = params.get("event"),
+    linkedPhoto = params.get("photo");
   const managePhotos = params.get("photos") === "mine";
   const current = today(me.timezone);
   const [selected, setSelected] = useState(current);
@@ -113,7 +114,11 @@ export function Calendar() {
     setSelected(linkedDate);
     setMonth(DateTime.fromISO(linkedDate).startOf("month"));
     setMode("달력");
-  }, [linkedDate, linkedEvent]);
+    if (linkedPhoto) {
+      setOpen(linkedPhoto);
+      setFilter("모두");
+    }
+  }, [linkedDate, linkedEvent, linkedPhoto]);
   useEffect(() => {
     if (!linkedEvent) return;
     const target = data.events.find((event) => event.id === linkedEvent);
@@ -538,7 +543,10 @@ export function Calendar() {
       {detail && !writing && (
         <MemoryDetail
           record={detail}
-          close={() => setOpen("")}
+          close={() => {
+            setOpen("");
+            if (linkedPhoto) setParams({}, { replace: true });
+          }}
           edit={() => setWriting({ entry: detail, date: detail.localDate })}
           remove={async () =>
             store.demo

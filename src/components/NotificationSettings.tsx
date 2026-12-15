@@ -52,7 +52,10 @@ export function NotificationSettings({
       <h3>
         <Bell size={16} /> 알림
       </h3>
-      <p>상대방의 상태가 바뀌거나 통화할 수 있을 때 알려드려요.</p>
+      <p>
+        상대방이 상태나 통화 가능 여부를 바꾸거나 사진이나 일정을 추가하면
+        알려드려요.
+      </p>
       {state === "install" ? (
         <p className="muted">
           iPhone·iPad에서는 Safari의 공유 메뉴 → ‘홈 화면에 추가’를

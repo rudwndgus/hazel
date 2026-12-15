@@ -185,7 +185,9 @@ export default {
           headers: {
             "X-Hazel-Uid": user.uid,
             "X-Hazel-Shortcut": String(user.shortcut),
-            "Idempotency-Key": request.headers.get("Idempotency-Key") || "",
+            "Idempotency-Key":
+              request.headers.get("Idempotency-Key") ||
+              (user.shortcut ? crypto.randomUUID() : ""),
             "Content-Type": "application/json",
           },
           ...(request.method === "GET" ? {} : { body }),
@@ -265,12 +267,51 @@ export class UserGate {
           minute,
           count: rate?.minute === minute ? rate.count + 1 : 1,
         });
+        const dispatch = (recipient: string, event: PushEvent) => {
+          this.state.waitUntil(
+            this.env.GATE.get(this.env.GATE.idFromName(recipient))
+              .fetch(
+                new Request("https://gate.internal/internal/push", {
+                  method: "POST",
+                  headers: {
+                    "X-Hazel-Uid": recipient,
+                    "Content-Type": "application/json",
+                  },
+                  body: JSON.stringify(event),
+                }),
+              )
+              .then(async (response) => {
+                if (!response.ok)
+                  console.warn("push dispatch failed", response.status);
+                await response.body?.cancel();
+              })
+              .catch(() => console.warn("push dispatch interrupted")),
+          );
+        };
+        const notify: import("./push").PartnerUpdate = (
+          coupleId,
+          members,
+          kind,
+          date,
+          id,
+        ) => {
+          const recipient = members.find((member) => member !== uid);
+          if (recipient && members.length === 2)
+            dispatch(recipient, {
+              id: crypto.randomUUID(),
+              senderUid: uid,
+              coupleId,
+              kind,
+              url: `./#/calendar?date=${date}&${kind}=${id}`,
+            });
+        };
         if (path.startsWith("/v1/memories/")) {
           const result = await memoryApi(
             request,
             this.env,
             uid,
             new FirestoreGateway(this.env),
+            notify,
           );
           return result instanceof Response
             ? result
@@ -304,6 +345,7 @@ export class UserGate {
             request.method,
             path.slice("/v1/calendar/".length),
             body,
+            notify,
           );
           return json({ success: true, data });
         }
@@ -508,25 +550,7 @@ export class UserGate {
                 senderUid: uid,
                 kind: path === "/v1/activity" ? "activity" : "call",
               };
-              this.state.waitUntil(
-                this.env.GATE.get(this.env.GATE.idFromName(recipient))
-                  .fetch(
-                    new Request("https://gate.internal/internal/push", {
-                      method: "POST",
-                      headers: {
-                        "X-Hazel-Uid": recipient,
-                        "Content-Type": "application/json",
-                      },
-                      body: JSON.stringify(event),
-                    }),
-                  )
-                  .then(async (response) => {
-                    if (!response.ok)
-                      console.warn("push dispatch failed", response.status);
-                    await response.body?.cancel();
-                  })
-                  .catch(() => console.warn("push dispatch interrupted")),
-              );
+              dispatch(recipient, event);
             }
             data = { updatedAt: new Date().toISOString() };
           }

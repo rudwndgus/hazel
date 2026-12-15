@@ -329,3 +329,118 @@ describe("private encrypted partner notifications", () => {
     expect(sent).toHaveLength(1);
   });
 });
+
+it("routes encrypted calendar and photo notices only to the partner and honors calendar preferences", async () => {
+  const { service, sent, state } = harness();
+  await service.register(subscription);
+  for (const kind of ["event", "photo"] as const) {
+    const url =
+      "./#/calendar?date=2026-12-15&" + kind + "=" + crypto.randomUUID();
+    const event = {
+      id: kind,
+      kind,
+      url,
+      senderUid: "sender",
+      coupleId: "a".repeat(32),
+    };
+    await service.deliver({ ...event, senderUid: "receiver" });
+    await service.deliver({ ...event, coupleId: "b".repeat(32) });
+    await service.deliver(event);
+    await service.deliver(event);
+    const message = await decrypt(sent.at(-1)!.init.body as Uint8Array);
+    expect(message.url).toBe(url);
+    expect(message.body).toContain(
+      kind === "event" ? "일정을 추가했어요" : "사진을 올렸어요",
+    );
+  }
+  await state.storage.put("calendarAlerts", false);
+  await service.deliver({
+    id: "muted",
+    kind: "event",
+    senderUid: "sender",
+    coupleId: "a".repeat(32),
+  });
+  expect(sent).toHaveLength(2);
+});
+import { calendarApi } from "../worker/src/calendar";
+import { memoryApi } from "../worker/src/memories";
+it("announces each new calendar entry and one batch of new photos only after commit", async () => {
+  const { db } = harness();
+  db.transact = async (action) => {
+    const { result, writes } = await action("test");
+    await db.commit(writes);
+    return result;
+  };
+  const notify = vi.fn(),
+    id = crypto.randomUUID(),
+    date = "2026-12-15";
+  const event = {
+    title: "Lunch",
+    notes: "",
+    inputTimezone: "UTC",
+    allDay: true,
+    localStartDate: date,
+    localEndDate: date,
+  };
+  for (const eventType of ["personal", "shared"]) {
+    const eventId = crypto.randomUUID();
+    for (let i = 0; i < 2; i++)
+      await calendarApi(
+        db,
+        "receiver",
+        "POST",
+        eventId,
+        { ...event, eventType },
+        notify,
+      );
+    expect(notify).toHaveBeenLastCalledWith(
+      "a".repeat(32),
+      ["sender", "receiver"],
+      "event",
+      date,
+      eventId,
+    );
+  }
+  expect(notify).toHaveBeenCalledTimes(2);
+  const env = {
+    PHOTOS: {
+      prepare: () => ({
+        bind: () => ({ first: async () => ({}), run: async () => ({}) }),
+      }),
+    },
+  } as unknown as Env;
+  const save = (photoIds: string[]) =>
+    memoryApi(
+      new Request("https://example.test/v1/memories/" + id, {
+        method: "POST",
+        body: JSON.stringify({
+          title: "Day",
+          content: "",
+          mood: "",
+          localDate: date,
+          photoIds,
+        }),
+      }),
+      env,
+      "receiver",
+      db,
+      notify,
+    );
+  const a = crypto.randomUUID(),
+    b = crypto.randomUUID();
+  await save([]);
+  await save([a, b]);
+  await save([b, a]);
+  await save([a]);
+  expect(notify).toHaveBeenCalledTimes(3);
+  expect(notify).toHaveBeenLastCalledWith(
+    "a".repeat(32),
+    ["sender", "receiver"],
+    "photo",
+    date,
+    id,
+  );
+  vi.spyOn(db, "commit").mockRejectedValueOnce(new Error("not saved"));
+  await expect(save([a, b])).rejects.toThrow("not saved");
+  expect(notify).toHaveBeenCalledTimes(3);
+});
