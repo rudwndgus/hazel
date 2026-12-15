@@ -10,6 +10,7 @@ import {
 } from "./firebase";
 import { Spaces } from "./spaces";
 import { imageFormat, stripColorProfile } from "./image-format";
+import { cleanCanvasJpeg } from "../../src/lib/cleanCanvasJpeg";
 export const maxPhotosBytes = 400_000_000;
 export const photoBytes = 200_000;
 const reconcileDelay = 3_600_000;
@@ -123,7 +124,9 @@ export async function memoryApi(
       )
         throw failure(403, "내 기록에만 사진을 추가할 수 있어요.");
       if (row) return { id };
-      const bytes = stripColorProfile(await readBounded(request, photoBytes));
+      const bytes = stripColorProfile(
+        cleanCanvasJpeg(await readBounded(request, photoBytes)),
+      );
       const { mime, width, height } = imageFormat(bytes);
       const actual = await d1.prepare("SELECT 1").run();
       if (actual.meta.size_after + bytes.length > 465_000_000)

@@ -10,6 +10,7 @@ import {
 import { DateTime } from "luxon";
 import { db, useStore } from "./store";
 import type { Memory } from "../types";
+import { cleanCanvasJpeg } from "./cleanCanvasJpeg";
 const key = "hazel-calendar-memories-v1";
 function localRecords(): Memory[] {
   try {
@@ -180,8 +181,13 @@ export async function compressPhoto(file: File) {
           blob = await new Promise<Blob | null>((resolve) =>
             canvas.toBlob(resolve, "image/jpeg", quality),
           );
-        if (blob && blob.size <= 150_000) return blob;
-        if (blob && blob.size <= 200_000 && quality === 0.84) return blob;
+        if (!blob?.size || blob.size > (quality === 0.84 ? 200_000 : 150_000))
+          continue;
+        if (blob.type === "image/webp") return blob;
+        if (blob.type === "image/jpeg") {
+          const clean = cleanCanvasJpeg(new Uint8Array(await blob.arrayBuffer()));
+          return new Blob([new Uint8Array(clean)], { type: "image/jpeg" });
+        }
       }
     }
     throw Error("사진을 선명하게 줄이기 어려워요. 다른 사진을 선택해주세요.");

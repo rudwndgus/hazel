@@ -72,3 +72,33 @@ it("accepts browser-encoded WebP and JPEG after removing color profiles", async 
     expect((await sharp(clean).metadata()).icc).toBeUndefined();
   }
 });
+
+import { cleanCanvasJpeg } from "../src/lib/cleanCanvasJpeg";
+it("normalizes JPEG canvas metadata and marker padding without changing pixels", async () => {
+  const jpeg = await sharp({
+    create: { width: 60, height: 80, channels: 3, background: "#bed" },
+  })
+    .withMetadata({ orientation: 1 })
+    .jpeg()
+    .toBuffer();
+  const padded = Buffer.concat([
+    jpeg.subarray(0, 2),
+    Buffer.from([255, 254, 0, 5, 71, 80, 83, 255]),
+    jpeg.subarray(2),
+  ]);
+  expect(() => imageFormat(stripColorProfile(padded))).toThrow();
+  const clean = cleanCanvasJpeg(padded);
+  expect(imageFormat(clean)).toEqual({
+    width: 60,
+    height: 80,
+    mime: "image/jpeg",
+  });
+  expect(Buffer.from(clean).includes("GPS")).toBe(false);
+  const metadata = await sharp(clean).metadata();
+  expect(metadata.exif).toBeUndefined();
+  expect(metadata.icc).toBeUndefined();
+  expect(await sharp(clean).raw().toBuffer()).toEqual(
+    await sharp(jpeg).raw().toBuffer(),
+  );
+  expect(() => imageFormat(cleanCanvasJpeg(jpeg.subarray(0, 50)))).toThrow();
+});
