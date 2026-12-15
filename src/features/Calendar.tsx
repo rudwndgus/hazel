@@ -5,6 +5,12 @@ import {
   ChevronRight,
   Plus,
   CalendarDays,
+  Bell,
+  Users,
+  User,
+  Clock3,
+  AlignLeft,
+  ChevronDown,
   Pencil,
   Trash2,
 } from "lucide-react";
@@ -588,6 +594,34 @@ function EventEditor({
       ? DateTime.fromISO(entry.endsAtUtc).setZone(zone).toFormat("HH:mm")
       : "21:00",
   );
+  const [fixedEnd, setFixedEnd] = useState(!!entry.title);
+  function shiftStart(date: string, time: string, minutes = 60) {
+    setStart(time);
+    // Use wall-clock arithmetic here. Resolve DST only with the selected zone on save.
+    const finish = DateTime.fromISO(`${date}T${time}`, { zone: "UTC" }).plus({
+      minutes,
+    });
+    if (!fixedEnd && finish.isValid && !draft.allDay) {
+      setEnd(finish.toFormat("HH:mm"));
+      setDraft({
+        ...draft,
+        localStartDate: date,
+        localEndDate: finish.toISODate()!,
+      });
+    } else {
+      setDraft({
+        ...draft,
+        localStartDate: date,
+        localEndDate:
+          draft.localStartDate === draft.localEndDate ||
+          draft.localEndDate < date
+            ? date
+            : draft.localEndDate,
+      });
+    }
+  }
+  const [duration, setDuration] = useState(60);
+  const reminders = draft.reminderPreferences ?? [];
   const [ambiguity, setAmbiguity] = useState<"reject" | "earlier" | "later">(
     "reject",
   );
@@ -615,7 +649,7 @@ function EventEditor({
   return (
     <Modal title={entry.title ? "일정 수정" : "일정 추가"} close={close}>
       <form
-        className="editor"
+        className="editor event-compose"
         onSubmit={async (e) => {
           e.preventDefault();
           setError("");
@@ -655,138 +689,179 @@ function EventEditor({
           }
         }}
       >
-        <label>
-          제목
-          <input
-            required
-            maxLength={120}
-            placeholder="어떤 일정인가요?"
-            value={draft.title}
-            onChange={(e) => setDraft({ ...draft, title: e.target.value })}
-          />
-        </label>
-        <label>
-          일정 종류
-          <select
-            value={draft.eventType}
-            disabled={!!entry.title}
-            onChange={(e) =>
-              setDraft({
-                ...draft,
-                eventType: e.target.value as "shared" | "personal",
-              })
-            }
-          >
-            <option value="shared">우리의 일정</option>
-            <option value="personal">나의 일정</option>
-          </select>
-        </label>
-        <label className="check-label">
-          <input
-            type="checkbox"
-            checked={draft.allDay}
-            onChange={(e) => setDraft({ ...draft, allDay: e.target.checked })}
-          />
-          종일 일정
-        </label>
-        <div className="form-row">
-          <label>
-            시작 날짜
-            <input
-              required
-              type="date"
-              value={draft.localStartDate}
-              onChange={(e) =>
-                setDraft({ ...draft, localStartDate: e.target.value })
-              }
-            />
-          </label>
-          <label>
-            종료 날짜
-            <input
-              required
-              type="date"
-              value={draft.localEndDate}
-              onChange={(e) =>
-                setDraft({ ...draft, localEndDate: e.target.value })
-              }
-            />
-          </label>
+        <div className="event-kind" role="group" aria-label="일정 종류">
+          {(["shared", "personal"] as const).map((kind) => (
+            <button
+              key={kind}
+              type="button"
+              disabled={!!entry.title && draft.eventType !== kind}
+              aria-pressed={draft.eventType === kind}
+              onClick={() => setDraft({ ...draft, eventType: kind })}
+            >
+              {kind === "shared" ? <Users size={16} /> : <User size={16} />}
+              {kind === "shared" ? "우리의 일정" : "나의 일정"}
+            </button>
+          ))}
         </div>
-        {!draft.allDay && (
-          <>
-            <div className="form-row">
-              <label>
-                시작
-                <input
-                  required
-                  type="time"
-                  value={start}
-                  onChange={(e) => setStart(e.target.value)}
-                />
-              </label>
-              <label>
-                종료
-                <input
-                  required
-                  type="time"
-                  value={end}
-                  onChange={(e) => setEnd(e.target.value)}
-                />
-              </label>
-            </div>
-            <p className="time-preview">{preview}</p>
-          </>
-        )}
-        <label>
-          시간 기준
-          <select
-            value={zone}
-            onChange={(e) =>
-              setDraft({ ...draft, inputTimezone: e.target.value })
-            }
-          >
-            {Array.from(
-              new Set([store.me.timezone, store.partner.timezone]),
-            ).map((z) => (
-              <option key={z} value={z}>
-                {cityName(
-                  z === store.me.timezone ? store.me.city : store.partner.city,
-                )}
-              </option>
-            ))}
-          </select>
-        </label>
-        <fieldset className="reminder-options">
-          <legend>일정 알림</legend>
-          <label className="check-label">
+        <input
+          aria-label="제목"
+          className="event-title-input"
+          required
+          pattern=".*\S.*"
+          maxLength={120}
+          placeholder="어떤 일정인가요?"
+          value={draft.title}
+          onChange={(e) => setDraft({ ...draft, title: e.target.value })}
+        />
+        <div className="event-when">
+          <label className="check-label day-toggle">
+            <CalendarDays size={17} />
+            종일 일정
             <input
               type="checkbox"
-              checked={!draft.reminderPreferences?.length}
-              onChange={() => setDraft({ ...draft, reminderPreferences: [] })}
+              checked={draft.allDay}
+              onChange={(e) => {
+                const allDay = e.target.checked;
+                const finish = DateTime.fromISO(
+                  draft.localStartDate + "T" + start,
+                  { zone: "UTC" },
+                ).plus({ minutes: duration });
+                setDraft({
+                  ...draft,
+                  allDay,
+                  localEndDate: fixedEnd
+                    ? draft.localEndDate
+                    : allDay
+                      ? draft.localStartDate
+                      : (finish.toISODate() ?? draft.localStartDate),
+                });
+              }}
             />
-            알림 없음
           </label>
-          {Object.entries(offsetLabels).map(([value, label]) => (
-            <label key={value} className="check-label">
+          {(["시작", "종료"] as const).map((label, i) => (
+            <div className="event-date-line" key={label}>
+              <span>{label}</span>
               <input
-                type="checkbox"
-                checked={draft.reminderPreferences?.includes(value) ?? false}
-                onChange={(e) =>
+                aria-label={label + " 날짜"}
+                required
+                type="date"
+                value={i ? draft.localEndDate : draft.localStartDate}
+                min={i ? draft.localStartDate : undefined}
+                onChange={(e) => {
+                  if (i) {
+                    setFixedEnd(true);
+                    setDraft({ ...draft, localEndDate: e.target.value });
+                  } else shiftStart(e.target.value, start, duration);
+                }}
+              />
+              {!draft.allDay && (
+                <input
+                  aria-label={label}
+                  required
+                  type="time"
+                  value={i ? end : start}
+                  onChange={(e) => {
+                    if (i) {
+                      setFixedEnd(true);
+                      setEnd(e.target.value);
+                    } else
+                      shiftStart(
+                        draft.localStartDate,
+                        e.target.value,
+                        duration,
+                      );
+                  }}
+                />
+              )}
+            </div>
+          ))}
+          {!draft.allDay && (
+            <div
+              className="duration-presets"
+              aria-label="일정 길이"
+              role="group"
+            >
+              {[30, 60, 120].map((minutes) => (
+                <button
+                  type="button"
+                  key={minutes}
+                  aria-pressed={!fixedEnd && duration === minutes}
+                  onClick={() => {
+                    const finish = DateTime.fromISO(
+                      draft.localStartDate + "T" + start,
+                      { zone: "UTC" },
+                    ).plus({ minutes });
+                    if (!finish.isValid) return;
+                    setFixedEnd(false);
+                    setDuration(minutes);
+                    setEnd(finish.toFormat("HH:mm"));
+                    setDraft({ ...draft, localEndDate: finish.toISODate()! });
+                  }}
+                >
+                  {minutes === 30 ? "30분" : minutes / 60 + "시간"}
+                </button>
+              ))}
+            </div>
+          )}
+          <label className="event-zone">
+            <Clock3 size={15} />
+            시간 기준
+            <select
+              value={zone}
+              onChange={(e) =>
+                setDraft({ ...draft, inputTimezone: e.target.value })
+              }
+            >
+              {Array.from(
+                new Set([zone, store.me.timezone, store.partner.timezone]),
+              ).map((z) => (
+                <option key={z} value={z}>
+                  {z === store.me.timezone
+                    ? cityName(store.me.city)
+                    : z === store.partner.timezone
+                      ? cityName(store.partner.city)
+                      : z}
+                </option>
+              ))}
+            </select>
+          </label>
+          {!draft.allDay && <p className="event-preview">{preview}</p>}
+        </div>
+        <details className="event-extra">
+          <summary>
+            <Bell size={16} />
+            일정 알림{" "}
+            <span>
+              {reminders.length
+                ? reminders.map((k) => offsetLabels[k]).join(" · ")
+                : "알림 없음"}
+            </span>
+            <ChevronDown size={15} />
+          </summary>
+          <div className="alarm-pills">
+            {["", "0", "10", "30", "60", "180", "1440"].map((value) => (
+              <button
+                key={value}
+                type="button"
+                aria-pressed={
+                  value ? reminders.includes(value) : !reminders.length
+                }
+                onClick={() =>
                   setDraft({
                     ...draft,
-                    reminderPreferences: e.target.checked
-                      ? [...(draft.reminderPreferences || []), value]
-                      : draft.reminderPreferences?.filter(
-                          (item) => item !== value,
-                        ),
+                    reminderPreferences: !value
+                      ? []
+                      : reminders.includes(value)
+                        ? reminders.filter((x) => x !== value)
+                        : [...reminders, value],
                   })
                 }
-              />
-              {label}
-            </label>
-          ))}
-          {draft.allDay && !!draft.reminderPreferences?.length && (
+              >
+                {offsetLabels[value] || "알림 없음"}
+              </button>
+            ))}
+          </div>
+          {draft.allDay && !!reminders.length && (
             <label>
               종일 일정의 기준 시각
               <input
@@ -799,7 +874,7 @@ function EventEditor({
               />
             </label>
           )}
-        </fieldset>
+        </details>
         {repeatedTime && (
           <label>
             시간 선택
@@ -813,23 +888,31 @@ function EventEditor({
             </select>
           </label>
         )}
-        <label>
-          추가 내용
+        <details className="event-extra" open={!!entry.notes}>
+          <summary>
+            <AlignLeft size={16} />
+            추가 내용 <span>{draft.notes ? "작성됨" : "선택"}</span>
+            <ChevronDown size={15} />
+          </summary>
           <textarea
+            aria-label="추가 내용"
+            placeholder="장소나 챙길 것을 적어두세요"
             rows={3}
             maxLength={4000}
             value={draft.notes}
             onChange={(e) => setDraft({ ...draft, notes: e.target.value })}
           />
-        </label>
-        {error && (
-          <p role="alert" className="error">
-            {error}
-          </p>
-        )}
-        <button disabled={busy} className="primary">
-          {busy ? "저장 중…" : "일정 저장"}
-        </button>
+        </details>
+        <div className="event-save">
+          {error && (
+            <p role="alert" className="error">
+              {error}
+            </p>
+          )}
+          <button disabled={busy} className="primary">
+            {busy ? "저장 중…" : "일정 저장"}
+          </button>
+        </div>
       </form>
     </Modal>
   );

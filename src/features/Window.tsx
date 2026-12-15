@@ -221,29 +221,31 @@ export function Window() {
           에 확인한 날씨예요
         </small>
       )}
-      <div className="activity-line">
-        <div className="activity-symbol">{symbols[person.activity]}</div>
-        <div>
-          <h1>
-            {demo && room === "partner"
-              ? "아직 연결된 사람이 없어요"
-              : `${person.name} · ${activities[person.activity]}`}
-          </h1>
-          <p>
-            {demo && room === "partner"
-              ? "상대방과 연결하면 일상을 나눌 수 있어요."
-              : `${relative(person.statusUpdatedAt)} 업데이트됨`}
-          </p>
+      <div className="activity-controls">
+        <div className="activity-line">
+          <div className="activity-symbol">{symbols[person.activity]}</div>
+          <div>
+            <h1>
+              {demo && room === "partner"
+                ? "아직 연결된 사람이 없어요"
+                : `${person.name} · ${activities[person.activity]}`}
+            </h1>
+            <p>
+              {demo && room === "partner"
+                ? "상대방과 연결하면 일상을 나눌 수 있어요."
+                : `${relative(person.statusUpdatedAt)} 업데이트됨`}
+            </p>
+          </div>
         </div>
+        <button
+          className="status-button"
+          disabled={busy}
+          onClick={() => setSheet("activity")}
+        >
+          내 상태 바꾸기
+          <ChevronDown size={16} />
+        </button>
       </div>
-      <button
-        className="status-button"
-        disabled={busy}
-        onClick={() => setSheet("activity")}
-      >
-        내 상태 바꾸기
-        <ChevronDown size={16} />
-      </button>
       <div className="call-area">
         <div className={`partner-call ${theirCall ? "active" : ""}`}>
           <Phone size={18} />

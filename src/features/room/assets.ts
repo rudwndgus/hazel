@@ -49,40 +49,55 @@ export async function avatar({ avatar, color }: Person) {
   return sheet;
 }
 
-// Reuse the same material palette for the room, foreground cutouts and bedding.
-// The character, animated screens and light overlays stay in full color.
-const monochrome = new Map<string, HTMLCanvasElement>();
+// Coordinates follow the original 764 x 508 room drawings. Only selected
+// furniture gets the lacquer finish. Reuse the layer for foreground cutouts.
+const furniture: Record<string, string> = {
+  office:
+    "M316 240L500 292L560 267V326L500 349L455 332V284L357 257V292L316 305Z M561 135L601 129L666 155V350L561 325Z M50 291L191 257V312L51 356Z M688 252L734 228V356L688 381Z",
+  home: "M369 173L486 210L526 195V247L483 267L462 257V215L401 194V234L369 238Z M611 150L641 143L705 165V298L611 301Z M599 373L675 343V386L599 417Z M688 254L733 230V358L688 381Z M54 300L136 280V329L54 357Z",
+  gym: "M326 149L422 120V221L326 254Z M430 94L502 118V255L430 226Z M34 300L161 267V319L34 362Z M683 251L727 229V354L683 379Z",
+};
+const interiors = new Map<string, HTMLCanvasElement>();
 export async function interior(name: string, avatar: number) {
   const image = await load(name);
-  if (avatar === 1 || name === "train") return image;
-  const cached = monochrome.get(name);
+  if (avatar === 1 || !furniture[name]) return image;
+  const cached = interiors.get(name);
   if (cached) return cached;
   const layer = document.createElement("canvas");
   layer.width = image.width;
   layer.height = image.height;
-  const ctx = layer.getContext("2d")!;
+  const ctx = layer.getContext("2d", { willReadFrequently: true })!;
+  ctx.fill(new Path2D(furniture[name]));
+  const mask = ctx.getImageData(0, 0, image.width, image.height).data;
+  ctx.clearRect(0, 0, image.width, image.height);
   ctx.drawImage(image, 0, 0);
   const pixels = ctx.getImageData(0, 0, image.width, image.height);
   const d = pixels.data;
   for (let i = 0; i < d.length; i += 4) {
-    if (!d[i + 3]) continue;
     const r = d[i],
       g = d[i + 1],
       b = d[i + 2];
-    const luma = (54 * r + 183 * g + 19 * b) / 256;
-    // Deep graphite furniture, silver midtones, porcelain walls and warm bulbs.
-    const x = Math.max(0, Math.min(1, (luma - 24) / 224));
-    const level = 14 + 232 * x * x * (3 - 2 * x);
-    const light = Math.max(
-      0,
-      Math.min(1, (r - 231) / 24, (g - 150) / 45, (g - b) / 36),
-    );
-    const cool = (1 - x) * 4;
-    d[i] = level - cool + light * 18;
-    d[i + 1] = level - light * 4;
-    d[i + 2] = level + cool - light * 36;
+    // Keep leaves, the view outside, screens, light sources and flowers.
+    if (
+      g >= r * 0.85 ||
+      b > g ||
+      (r > 232 && g - b > 52) ||
+      (b > g - 6 && r - g > 40)
+    )
+      continue;
+    const y = (54 * r + 183 * g + 19 * b) / 256;
+    const m = mask[i + 3] / 255;
+    const dark = Math.max(0, Math.min(1, (173 - y) / 40)) * m;
+    const ivory = Math.max(0, Math.min(1, (y - 142) / 48));
+    const charcoal = 9 + y * 0.43;
+    const cream = Math.min(250, y * 0.85 + 59);
+    for (let c = 0; c < 3; c++) {
+      const oak = d[i + c] * 0.71 + 0.29 * y + [0, 4, 7][c];
+      const base = oak * (1 - ivory) + (cream - 6 * c) * ivory;
+      d[i + c] = base * (1 - dark) + (charcoal + 2 * c) * dark;
+    }
   }
   ctx.putImageData(pixels, 0, 0);
-  monochrome.set(name, layer);
+  interiors.set(name, layer);
   return layer;
 }

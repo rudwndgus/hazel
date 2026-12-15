@@ -112,9 +112,6 @@ button {
 svg {
   flex-shrink: 0;
 }
-main {
-  min-height: calc(100dvh - 150px);
-}
 .app-shell {
   position: relative;
   background: var(--paper);
@@ -122,7 +119,8 @@ main {
   min-height: 100dvh;
   margin: 0 auto;
   box-shadow: 0 0 70px #5b39250d;
-  padding-bottom: calc(92px + env(safe-area-inset-bottom));
+  --bar-space: clamp(2px, 0.6dvh, 7px);
+  --gutter: clamp(16px, 5.6vw, 26px);
 }
 .app-shell > * {
   position: relative;
@@ -131,8 +129,8 @@ main {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  height: 79px;
-  padding: env(safe-area-inset-top) 25px 0;
+  padding: calc(env(safe-area-inset-top, 0px) + var(--bar-space)) var(--gutter)
+    var(--bar-space);
   border-bottom: 1px solid var(--line);
 }
 .brand {
@@ -351,7 +349,8 @@ main {
   box-shadow: 0 2px 0 #5b39250d;
 }
 .call-area {
-  margin: 25px 26px 0;
+  margin: clamp(16px, 2.6dvh, 25px) var(--gutter) 0;
+  padding-bottom: clamp(24px, 4dvh, 44px);
   border-top: 1px solid var(--line);
   padding-top: 19px;
 }
@@ -380,8 +379,8 @@ main {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin-top: 21px;
-  padding-top: 18px;
+  margin-top: clamp(14px, 2.3dvh, 21px);
+  padding-top: clamp(12px, 2dvh, 18px);
   border-top: 1px solid var(--line);
 }
 .my-call strong {
@@ -433,8 +432,8 @@ main {
   bottom: 0;
   width: 100%;
   max-width: 480px;
-  height: calc(80px + env(safe-area-inset-bottom));
-  padding: 8px 29px calc(8px + env(safe-area-inset-bottom));
+  padding: var(--bar-space) var(--gutter)
+    max(var(--bar-space), env(safe-area-inset-bottom, 0px));
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 12px;
@@ -447,11 +446,11 @@ main {
 .bottom-nav a {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: clamp(2px, 0.38dvh, 4px);
   justify-content: center;
   align-items: center;
   min-width: 76px;
-  min-height: 58px;
+  min-height: clamp(44px, 5.9dvh, 54px);
   text-decoration: none;
   color: var(--muted);
   font-size: 0.75rem;
@@ -1614,4 +1613,307 @@ body,
   border-radius: 6px;
   border: 1px solid var(--sage);
   background: var(--sage-soft);
+}
+
+/* Keep form actions reachable while scrolling on shorter phones. */
+.sheet:has(.event-compose) {
+  max-height: min(94dvh, calc(100dvh - env(safe-area-inset-top) - 8px));
+  scroll-padding-block: 64px 80px;
+}
+.sheet-inner:has(.event-compose) {
+  padding: 10px clamp(12px, 4.7vw, 22px) 0;
+}
+.sheet-inner:has(.event-compose) .sheet-header {
+  top: 0;
+  margin-bottom: 8px;
+}
+.event-compose {
+  gap: clamp(8px, 1.35dvh, 14px);
+}
+.event-compose :is(input, select, textarea) {
+  font-size: 1rem;
+  border-radius: 12px;
+}
+.event-compose .event-title-input {
+  font-size: 1.1rem;
+  padding: 14px;
+  font-weight: 500;
+}
+.event-kind,
+.duration-presets,
+.alarm-pills {
+  display: flex;
+  gap: 5px;
+}
+.event-kind {
+  padding: 4px;
+  background: var(--surface);
+  border-radius: 14px;
+}
+.event-kind button,
+.duration-presets button,
+.alarm-pills button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  flex: 1;
+  border-radius: 11px;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+.event-kind button[aria-pressed="true"] {
+  background: var(--surface-raised);
+  color: var(--sage-strong);
+  font-weight: 600;
+  box-shadow: 0 1px 4px #63493415;
+}
+.event-when,
+.event-extra {
+  background: var(--surface-raised);
+  border-radius: 16px;
+  padding: 0 clamp(10px, 3vw, 15px);
+}
+.event-compose .day-toggle,
+.event-compose .event-zone,
+.event-extra summary,
+.event-date-line {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  min-height: 48px;
+  color: var(--ink);
+  font-size: 0.875rem;
+}
+.event-compose .day-toggle input {
+  appearance: none;
+  margin: 0 0 0 auto;
+  width: 42px;
+  height: 25px;
+  min-height: 25px;
+  padding: 3px;
+  border: 0;
+  border-radius: 24px;
+  background: var(--surface);
+}
+.event-compose .day-toggle input:before {
+  content: "";
+  display: block;
+  width: 19px;
+  height: 19px;
+  border-radius: 50%;
+  background: white;
+  box-shadow: 0 1px 3px #46383126;
+}
+.event-compose .day-toggle input:checked {
+  background: var(--sage-strong);
+}
+.event-compose .day-toggle input:checked:before {
+  transform: translateX(17px);
+}
+.event-date-line,
+.event-zone {
+  border-top: 1px solid var(--line);
+}
+.event-date-line span {
+  flex: none;
+  color: var(--muted);
+  font-size: 0.81rem;
+}
+.event-date-line input,
+.event-zone select {
+  border: none;
+  padding: 5px 2px;
+  background: transparent;
+  text-align: right;
+  color: var(--sage-strong);
+  min-width: 0;
+}
+.event-date-line input[type="date"] {
+  flex: 1;
+}
+.event-date-line input[type="time"] {
+  width: 41%;
+}
+.event-date-line input::-webkit-date-and-time-value {
+  text-align: right;
+  margin: 0;
+}
+.event-zone select {
+  width: auto;
+  margin-left: auto;
+  max-width: 62%;
+  font-size: 0.9rem;
+}
+.duration-presets {
+  margin: 4px 0 10px;
+}
+.duration-presets button,
+.alarm-pills button {
+  min-height: 36px;
+  background: var(--paper);
+  border-radius: 20px;
+  font-size: 0.8rem;
+}
+.duration-presets button[aria-pressed="true"],
+.alarm-pills button[aria-pressed="true"] {
+  background: var(--sage-strong);
+  color: white;
+}
+.event-preview {
+  font-size: 0.77rem;
+  line-height: 1.6;
+  color: var(--muted);
+  padding: 0 0 12px;
+  word-break: keep-all;
+}
+.event-extra summary {
+  list-style: none;
+  cursor: pointer;
+}
+.event-extra summary::-webkit-details-marker {
+  display: none;
+}
+.event-extra summary span {
+  margin-left: auto;
+  font-size: 0.8rem;
+  color: var(--muted);
+  max-width: 58%;
+  text-align: right;
+}
+.event-extra[open] {
+  padding-bottom: 12px;
+}
+.event-extra[open] summary svg:last-child {
+  transform: rotate(180deg);
+}
+.alarm-pills {
+  flex-wrap: wrap;
+}
+.alarm-pills button {
+  flex: 1 0 22%;
+  white-space: nowrap;
+}
+.event-extra label {
+  margin-top: 10px;
+}
+.event-save {
+  position: sticky;
+  bottom: 0;
+  background: var(--paper);
+  padding: 6px 0 max(12px, env(safe-area-inset-bottom));
+  z-index: 1;
+}
+.event-save .primary {
+  width: 100%;
+  border-radius: 14px;
+  min-height: 48px;
+  font-size: 1rem;
+}
+.event-save .error {
+  margin-bottom: 8px;
+}
+@media (max-width: 360px) {
+  .event-date-line {
+    gap: 3px;
+  }
+  .event-date-line input {
+    font-size: 0.875rem;
+  }
+  .alarm-pills button {
+    flex-basis: 28%;
+  }
+}
+@media (max-height: 500px) {
+  .bottom-nav a {
+    flex-direction: row;
+    gap: 8px;
+  }
+  .app-shell {
+    padding-inline: env(safe-area-inset-left) env(safe-area-inset-right);
+  }
+}
+
+.app-shell > main {
+  container-name: viewport;
+  container-type: size;
+  scrollbar-width: none;
+}
+.app-shell > main::-webkit-scrollbar {
+  display: none;
+}
+.activity-controls {
+  display: flow-root;
+}
+.partner-call div,
+.my-call div {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+@container viewport (max-height: 810px) {
+  .window-page .dual-clock {
+    margin-block: clamp(10px, 1.9cqh, 16px);
+  }
+  .city-clock {
+    gap: 4px;
+  }
+  .room-stage {
+    margin-top: 5px;
+  }
+  .room-canvas {
+    padding-top: 41px;
+  }
+  .activity-line {
+    margin-block: clamp(8px, 1.5cqh, 14px);
+  }
+  .call-area,
+  .my-call {
+    margin-top: clamp(10px, 1.85cqh, 16px);
+    padding-top: clamp(10px, 1.7cqh, 15px);
+  }
+  .call-area {
+    padding-bottom: clamp(22px, 3.6cqh, 34px);
+  }
+}
+@container viewport (max-height: 750px) and (min-width: 355px) {
+  .activity-controls {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin: clamp(10px, 2cqh, 16px) var(--gutter) 0;
+    gap: 8px;
+  }
+  .activity-controls .activity-line {
+    margin: 0;
+    gap: 6px;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .activity-line h1 {
+    font-size: 0.9rem;
+  }
+  .activity-line p {
+    margin-top: 3px;
+  }
+  .activity-controls .status-button {
+    flex: none;
+    width: auto;
+    padding-inline: 12px;
+    margin: 0;
+    gap: 6px;
+    font-size: 0.81rem;
+  }
+}
+@container viewport (max-height: 700px) {
+  .window-page .dual-clock {
+    margin-block: 10px;
+  }
+  .city-clock time {
+    font-size: 1.85rem;
+  }
+  .room-canvas {
+    max-width: max(88%, 54cqh);
+    margin-inline: auto;
+  }
 }
