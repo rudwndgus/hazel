@@ -684,11 +684,20 @@ input[type="checkbox"] {
   min-width: 0;
 }
 input:is([type="date"], [type="time"]) {
+  appearance: none;
+  display: block;
+  min-inline-size: 0;
   max-width: 100%;
   margin: 0;
   height: 44px;
+  font-variant-numeric: tabular-nums;
+}
+input:is([type="date"], [type="time"])::-webkit-date-and-time-value {
+  margin: 0;
+  text-align: start;
 }
 fieldset {
+  min-inline-size: 0;
   border: 0;
   margin: 0;
   padding: 0;
@@ -1632,12 +1641,52 @@ body,
   border-radius: 6px;
   padding: 8px 10px;
 }
-.photo-picker {
+.memory-editor > label,
+.memory-editor .memory-attachments {
+  min-width: 0;
+  width: 100%;
+}
+.memory-editor > label > :is(input, select, textarea),
+.memory-editor > .primary,
+.memory-editor .memory-attachments {
+  border-radius: 12px;
+  font-size: 1rem;
+}
+.memory-editor > label > :is(input, select) {
+  height: 46px;
+  margin: 0;
+  padding: 0 12px;
+}
+.memory-editor select {
+  text-overflow: ellipsis;
+}
+.memory-editor .attachment-row .actions {
+  gap: 4px;
+  margin-left: auto;
+}
+.memory-editor .photo-picker {
+  position: relative;
+  flex-direction: row;
+  justify-content: center;
+  align-items: center;
+  min-height: 44px;
+  background: var(--surface-raised);
+  border-radius: 10px;
   cursor: pointer;
   color: var(--sage-strong);
 }
+.photo-picker:focus-within {
+  outline: 2px solid var(--sage);
+}
 .photo-picker input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+  height: 100%;
   width: 100%;
+  padding: 0;
+  margin: 0;
 }
 .photo-sheet {
   inset: 0;
@@ -1839,11 +1888,6 @@ body,
 .event-date-line input,
 .event-zone select {
   appearance: none;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 14 14'%3E%3Cpath d='M3 5l4 4 4-4' fill='none' stroke='%23795240' stroke-width='1.6'/%3E%3C/svg%3E");
-  background-repeat: no-repeat;
-  background-position: right 8px center;
-  padding-inline: 6px 24px;
-  text-overflow: ellipsis;
   border: none;
   padding: 5px 2px;
   background: var(--paper);
@@ -1852,17 +1896,22 @@ body,
   min-width: 0;
   font-variant-numeric: tabular-nums;
 }
+.event-zone select {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 14 14'%3E%3Cpath d='M3 5l4 4 4-4' fill='none' stroke='%23795240' stroke-width='1.6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 8px center;
+  padding-inline: 6px 24px;
+  text-overflow: ellipsis;
+  width: calc((100% - 1.75rem - 2 * var(--date-gap)) / 2.25);
+  margin-left: auto;
+  font-size: 0.9rem;
+}
 .event-compose .event-date-line input {
   font-size: clamp(0.8rem, 3.8vw, 1rem);
 }
 .event-date-line input::-webkit-date-and-time-value {
   text-align: center;
   margin: 0;
-}
-.event-zone select {
-  width: calc((100% - 1.75rem - 2 * var(--date-gap)) / 2.25);
-  margin-left: auto;
-  font-size: 0.9rem;
 }
 .event-when {
   --date-gap: clamp(3px, 2vw - 3px, 8px);
