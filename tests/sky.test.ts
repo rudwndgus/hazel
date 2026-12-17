@@ -44,3 +44,36 @@ test("thread a short tip, follow the winding edge, and tuck into the packet", ()
     for (const [x, y] of section)
       expect(Math.hypot(x, y)).toBeLessThanOrEqual(1.001);
 });
+
+test("both frames preserve panel edges and diagonals through the entire wrap", () => {
+  for (const follow of [true, false]) {
+    function distances(t: number) {
+      const rails = wind(t, corners, follow);
+      return rails.slice(1).flatMap((rail, i) => {
+        const vertices = [...rails[i], ...rail];
+        return vertices.flatMap((a, j) =>
+          vertices
+            .slice(j + 1)
+            .map((b) => Math.hypot(...a.map((x, k) => x - b[k]))),
+        );
+      });
+    }
+    const flat = distances(0);
+    for (let frame = 1; frame <= 180; frame++) {
+      const delta = distances(frame / 180).map((d, k) => Math.abs(d - flat[k]));
+      expect(Math.max(...delta)).toBeLessThan(1e-8);
+    }
+  }
+});
+
+test("the wound perimeter coincides with the five corners before pressing", () => {
+  const angle = (3 * Math.PI) / 5;
+  const edges = wind(0.81, corners, true).slice(1, -1).flat();
+  for (const [x, y, z] of edges) {
+    const a = x * Math.cos(angle) - y * Math.sin(angle),
+      b = x * Math.sin(angle) + y * Math.cos(angle);
+    expect(
+      Math.min(...corners.map(([X, Y]) => Math.hypot(X - a, Y - b, z))),
+    ).toBeLessThan(1e-7);
+  }
+});

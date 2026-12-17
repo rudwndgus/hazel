@@ -1,4 +1,12 @@
-import { wind, stations, type Point } from "./winding";
+import {
+  wind,
+  turn,
+  strip,
+  breadth,
+  length,
+  hinges,
+  type Point,
+} from "./winding";
 import type { Star } from "./skyStore";
 export const clamp = (x: number) => Math.max(0, Math.min(1, x));
 export const ease = (x: number) => clamp(x) ** 2 * (3 - 2 * clamp(x));
@@ -18,26 +26,6 @@ const flat: P[] = Array.from({ length: N }, (_, i) => [
 flat.unshift([0, H, 0]);
 flat.push([W, H, 0]);
 // Static crease net. Solve its five corners once; the animated surface is driven by wind().
-function turn(p: P, a: P, b: P, angle: number): P {
-  let x = b[0] - a[0],
-    y = b[1] - a[1],
-    z = b[2] - a[2],
-    l = Math.hypot(x, y, z);
-  x /= l;
-  y /= l;
-  z /= l;
-  const u = p[0] - a[0],
-    v = p[1] - a[1],
-    w = p[2] - a[2],
-    c = cos(angle),
-    s = sin(angle),
-    d = (x * u + y * v + z * w) * (1 - c);
-  return [
-    a[0] + u * c + (y * w - z * v) * s + x * d,
-    a[1] + v * c + (z * u - x * w) * s + y * d,
-    a[2] + w * c + (x * v - y * u) * s + z * d,
-  ];
-}
 export function fold(t: number) {
   const points = flat.slice();
   // The unwrapped lettering stays still relative to the strip. Only the
@@ -137,24 +125,31 @@ function cap(c: C, color: string, p: number, tilt: number) {
         ? "rgba(255,254,224," + light * 0.48 * p + ")"
         : "rgba(91,42,18," + -light * 0.48 * p + ")",
     );
-    shade.addColorStop(1, "rgba(83,42,16," + (0.08 + 0.24 * p) + ")");
+    shade.addColorStop(1, "rgba(83,42,16," + 0.32 * p + ")");
     c.fillStyle = shade;
     c.fill();
   }
+  // Keep the short tucked end in the same pocket when the rim lifts.
+  c.save();
   c.beginPath();
-  c.moveTo(...project(ring[7]));
-  c.quadraticCurveTo(-1, 22, ...project(ring[3]));
+  for (const i of [0, 2, 4]) c.lineTo(...project(ring[i]));
+  c.clip();
+  c.beginPath();
+  c.moveTo(...project(ring[2]));
+  for (const point of tuckedEdge)
+    c.lineTo(...project([point[0], point[1], 0.28 * p]));
   c.strokeStyle = "#68411c40";
   c.lineWidth = 1.6;
   c.stroke();
   c.translate(0, -1.6);
   c.strokeStyle = "#fff6cd7a";
   c.stroke();
+  c.restore();
   // The upper layer overlaps the pocket. Carry the crease with the rim as it puffs.
   c.beginPath();
-  const top = project(ring[5]);
+  const top = project(ring[4]);
   c.moveTo(...top);
-  c.lineTo(...project(ring[8]));
+  c.lineTo(...project(ring[0]));
   c.lineWidth = 1.8;
   c.strokeStyle = "rgba(94,53,27," + (0.32 - 0.18 * p) + ")";
   c.stroke();
@@ -165,7 +160,7 @@ function cap(c: C, color: string, p: number, tilt: number) {
   grain(c, 130);
   c.restore();
   outline();
-  c.strokeStyle = "#fff3cd99";
+  c.strokeStyle = "rgba(255,243,205," + 0.6 * p + ")";
   c.lineWidth = 1.5;
   c.stroke();
 }
@@ -228,6 +223,15 @@ export const corners: Point[] = [2, 4, 1, 3, 5].map((i) => [
   net[i][1] - cos(PI / 5),
   0,
 ]);
+const headingAtRest = PI * 0.6;
+const tuckedEdge = wind(1, corners, true)
+  .at(-1)!
+  .slice()
+  .reverse()
+  .map(([x, y]) => [
+    x * cos(headingAtRest) - y * sin(headingAtRest),
+    x * sin(headingAtRest) + y * cos(headingAtRest),
+  ]);
 export function ribbon(
   c: C,
   s: Star,
@@ -239,164 +243,92 @@ export function ribbon(
   angle: number,
   peel = 1,
 ) {
-  const focus = ease(t / 0.27),
-    wrap = ease((t - 0.34) / 0.36),
-    release = ease((t - 0.79) / 0.21);
-  const camera = mix(0.92, 1.12, wrap) - 0.12 * release;
-  const radius = r * camera;
-  const cx = x + focus * mix(-r * 1.36, 0, ease((t - 0.355) / 0.19));
-  const theta = angle - 0.12 * sin(PI * wrap) + 0.09 * sin(2 * PI * wrap);
-  const press = ease((t - 0.855) / 0.145);
-  // The crease net is the neutral surface for both the wrapped packet and its raised crown.
-  if (t >= 0.815) {
-    star(
-      c,
-      s,
-      cx,
-      y,
-      radius,
-      theta,
-      0.16 * press + 0.08 * sin(PI * press),
-      press,
-    );
+  const u = ease(t / 0.23),
+    press = ease((t - 0.85) / 0.15);
+  const a = hinges(t);
+  const roll = (a[3] + a[4]) / PI;
+  const heading =
+    angle +
+    u *
+      (headingAtRest +
+        0.105 * sin(PI * roll - 0.32) * (1 - ease((t - 0.66) / 0.14)));
+  const scale = mix(
+    tex.width / 2 / length,
+    r * (0.73 + 0.27 * ease((t - 0.27) / 0.48)),
+    u,
+  );
+  const sy = mix(tex.height / 2 / breadth, scale, u);
+  const cx =
+    (length / 2 - (unit + 4.5 * (unit + sin((2 * PI) / 5)))) * (1 - u) -
+    u * (2 - roll) * (unit + sin((2 * PI) / 5)) * 0.56 -
+    1.24 * sin(PI * ease(t / 0.33));
+  const cy = (breadth / 2 - (breadth - cos(PI / 5))) * (1 - u);
+  if (t >= 0.85) {
+    star(c, s, x, y, r, angle, 0.16 * press, press);
     return;
   }
-  const surface = wind(t, corners);
-  const faces: {
-    a: P;
-    b: P;
-    d: P;
-    u: number[];
-    v: number[];
-    l: number[];
-    depth: number;
-    index: number;
-  }[] = [];
-  const screen = surface.map((section, i) =>
-    section.map(([a, b, z], j) => {
-      const u = stations[i],
-        bend = sin(PI * clamp(peel * 1.7 - (1 - u) * 0.7));
-      return [
-        mix(
-          ((a - 1.232) * tex.width) / 2 / 8.944,
-          (a + 0.05 * z) * radius,
-          focus,
-        ),
-        mix((b * tex.height) / 2 / 1.16, (b - 0.42 * z) * radius, focus) -
-          bend * 16,
-        z,
-      ] as P;
-    }),
-  );
+  const surface = wind(t, corners, true);
   c.save();
-  c.translate(cx, y);
-  c.rotate(theta);
-  // Once the knot lies flat, the same five edges support the remaining face passes.
-  if (t >= 0.366)
-    star(c, s, 0, 0, radius, 0, 0.16 * press + 0.08 * sin(PI * press), press);
-  for (let i = 0; i < stations.length - 1; i++) {
-    const u = stations[i],
-      v = stations[i + 1];
-    if (u < 0.44 && t >= 0.393) continue;
-    if (
-      u >= 0.44 &&
-      u < 0.903 &&
-      t >= [0.52, 0.625, 0.725][u < 0.6 ? 0 : u < 0.745 ? 1 : 2]
-    )
-      continue;
-
-    const [a, b] = screen[i],
-      [d, e] = screen[i + 1];
-    const left = u * tex.width,
-      right = v * tex.width;
-    const depth = (a[2] + b[2] + d[2] + e[2]) * 0.25;
-    faces.push(
-      {
-        a,
-        b,
-        d,
-        u: [left, 0],
-        v: [left, tex.height],
-        l: [right, 0],
-        depth,
-        index: u,
-      },
-      {
-        a: d,
-        b,
-        d: e,
-        u: [right, 0],
-        v: [left, tex.height],
-        l: [right, tex.height],
-        depth,
-        index: u,
-      },
+  c.translate(x, y - 10 * sin(PI * peel));
+  c.rotate(heading + 0.045 * sin(PI * peel));
+  const points = surface.map((rail) =>
+    rail.map(
+      ([X, Y, Z]) =>
+        [(X - cx + 0.16 * Z) * scale, (Y - cy - 0.33 * Z) * sy] as [
+          number,
+          number,
+        ],
+    ),
+  );
+  const layers = strip.slice(1).map((_, i) => i);
+  // Preserve layer order between coplanar faces, including at the end of a turn.
+  for (let k = 1; k <= 5; k++) {
+    if (a[k - 1] < PI / 2) break;
+    const folded = layers.filter((i) => i < k).reverse(),
+      rest = layers.filter((i) => i >= k);
+    layers.splice(
+      0,
+      layers.length,
+      ...(k === 2 ? [...folded, ...rest] : [...rest, ...folded]),
     );
   }
-  faces.sort((a, b) => a.depth - b.depth);
-  for (const { a, b, d, u, v, l, index, depth } of faces) {
+  // The closing flap passes beneath the outermost layer only.
+  if (a[5] > 0) {
+    layers.splice(layers.indexOf(6), 1);
+    layers.splice(layers.length - 1, 0, 6);
+  }
+  for (const i of layers) {
+    const [A, B] = points[i],
+      [D, E] = points[i + 1];
+    const [l, b] = strip[i],
+      [d] = strip[i + 1];
+    const X = (D[0] - A[0]) / (d[0] - l[0]),
+      Y = (D[1] - A[1]) / (d[0] - l[0]);
+    const U = (B[0] - A[0] - X * (b[0] - l[0])) / breadth,
+      V = (B[1] - A[1] - Y * (b[0] - l[0])) / breadth;
+    const det = (X * V - Y * U) / (scale * sy);
     c.save();
     c.beginPath();
-    c.moveTo(a[0], a[1]);
-    c.lineTo(b[0], b[1]);
-    c.lineTo(d[0], d[1]);
+    c.moveTo(...A);
+    c.lineTo(...D);
+    c.lineTo(...E);
+    c.lineTo(...B);
     c.closePath();
-    const j = v[0] - u[0],
-      k = v[1] - u[1],
-      m = l[0] - u[0],
-      n = l[1] - u[1],
-      det = j * n - k * m;
-    const coef = (h: number) => [
-      ((b[h] - a[h]) * n - (d[h] - a[h]) * k) / det,
-      ((d[h] - a[h]) * j - (b[h] - a[h]) * m) / det,
-    ];
-    const [A, B] = coef(0),
-      [D, E] = coef(1);
-    // The last tab goes under the diagonal pocket, starting with its free tip.
-    if (index >= 0.903 && t > 0.748) {
-      const insert = ease((t - 0.748) / 0.062);
-      const edge = radius * mix(-1, 1, insert);
-      c.beginPath();
-      c.moveTo(-radius * 2, edge - radius * 0.4);
-      c.lineTo(radius * 2, edge + radius * 0.4);
-      c.lineTo(radius * 2, radius * 2);
-      c.lineTo(-radius * 2, radius * 2);
-      c.closePath();
-      c.clip();
-      c.beginPath();
-      c.moveTo(a[0], a[1]);
-      c.lineTo(b[0], b[1]);
-      c.lineTo(d[0], d[1]);
-      c.closePath();
-    }
-    const wrapped =
-      A * E - B * D <= 0 ||
-      (index < 0.44
-        ? t > 0.246 + (0.098 * index) / 0.44
-        : t > 0.408 + (index - 0.44) * 0.71);
-    if (Math.abs(A * E - B * D) < 0.00001) {
-      c.restore();
-      continue;
-    }
-    c.fillStyle = wrapped ? paperColor(s) : "#f7e7c8";
+    const ink = det > 0 && a[Math.min(i, 5)] < PI;
+    c.fillStyle = ink ? "#f7e7c8" : paperColor(s);
     c.fill();
-    c.strokeStyle = c.fillStyle;
-    c.lineWidth = 1;
+    c.strokeStyle = ink ? c.fillStyle : "#74452580";
+    c.lineWidth = 0.95;
     c.stroke();
-    if (!wrapped && A * E - B * D > 0) {
-      c.clip();
-      c.transform(
-        A,
-        D,
-        B,
-        E,
-        a[0] - A * u[0] - B * u[1],
-        a[1] - D * u[0] - E * u[1],
-      );
-      c.drawImage(tex, 0, 0);
+    c.clip();
+    if (ink) {
+      c.transform(X, Y, U, V, A[0] - X * l[0], A[1] - Y * l[0]);
+      c.drawImage(tex, 0, 0, length, breadth);
     } else {
       c.fillStyle =
-        "rgba(72,38,20," + Math.min(0.16, Math.abs(depth) * 0.16) + ")";
+        "rgba(78,38,17," +
+        (0.035 * (i % 3) + 0.18 * (1 - Math.min(1, Math.abs(det)))) +
+        ")";
       c.fill();
     }
     c.restore();

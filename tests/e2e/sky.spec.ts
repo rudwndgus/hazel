@@ -108,3 +108,39 @@ test("draw resolves to one actual star only after the dance", async ({
   await button("별 펼치기").click();
   await expect(page.locator(".wish-read p")).toHaveText("첫눈");
 });
+
+test("empty paper is reachable before typing with delayed viewport events", async ({
+  page,
+}) => {
+  await page.addInitScript(() =>
+    Object.defineProperty(navigator, "maxTouchPoints", { value: 5 }),
+  );
+  await page.goto("./#/sky");
+  const paper = page.getByLabel("소원", { exact: true });
+  await paper.focus();
+  const visible = () =>
+    paper.evaluate((el) => {
+      const r = el.getBoundingClientRect();
+      return (
+        document.activeElement === el &&
+        r.top > 0 &&
+        r.bottom < 435 &&
+        document.elementFromPoint(r.left + 24, r.top + 24) === el
+      );
+    });
+  await expect.poll(visible).toBe(true);
+  await page.evaluate(() => {
+    const vv = window.visualViewport!;
+    Object.defineProperties(vv, {
+      height: { value: 435 },
+      offsetTop: { value: 67 },
+    });
+    vv.dispatchEvent(new Event("resize"));
+    vv.dispatchEvent(new Event("scroll"));
+  });
+  await expect(paper).toHaveValue("");
+  await expect.poll(visible).toBe(true);
+  const before = await paper.boundingBox();
+  await paper.fill("별");
+  expect(await paper.boundingBox()).toEqual(before);
+});

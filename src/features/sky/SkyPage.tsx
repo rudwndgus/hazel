@@ -1,5 +1,5 @@
-import { flushSync } from "react-dom";
-import { useEffect, useRef, useState } from "react";
+import { createPortal, flushSync } from "react-dom";
+import { useLayoutEffect, useEffect, useRef, useState } from "react";
 import { Timestamp } from "firebase/firestore";
 import {
   Feather,
@@ -44,7 +44,8 @@ export default function SkyPage() {
   const day = today(me.timezone),
     memories = useMemories(day.slice(0, 7), 24, false, false);
   const skyRef = useRef<HTMLElement>(null);
-  useEffect(() => {
+  const dock = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
     const el = skyRef.current!,
       vv = window.visualViewport;
     const theme = document.querySelector<HTMLMetaElement>(
@@ -53,7 +54,8 @@ export default function SkyPage() {
     const old = theme?.content;
     if (theme) theme.content = "#251916";
     let baseline = window.innerHeight,
-      keyboard = false;
+      keyboard = false,
+      pending = false;
     let width = window.innerWidth,
       blurTimer = 0;
     let frame = 0;
@@ -63,27 +65,41 @@ export default function SkyPage() {
         baseline = window.innerHeight;
       }
       const focused = document.activeElement?.matches(
-        ".sky textarea.wish-strip",
+        ".sky-dock textarea.wish-strip",
       );
       const height = vv?.height ?? window.innerHeight;
       if (!keyboard && !focused) baseline = window.innerHeight;
-      keyboard =
-        !!(focused || keyboard) &&
-        Math.max(baseline, window.innerHeight) - height > 95;
-      if (focused && el.parentElement) el.parentElement.scrollTop = 0;
+      const resized = Math.max(baseline, window.innerHeight) - height > 95;
+      if (resized || !focused) pending = false;
+      keyboard = !!(focused || keyboard) && (resized || pending);
       el.toggleAttribute("data-keyboard", keyboard);
-      el.style.setProperty(
+      const tray = dock.current;
+      if (!tray) return;
+      const box = el.getBoundingClientRect();
+      const top = vv?.offsetTop ?? 0;
+      // Keep the native control mounted outside the canvas clipping context.
+      // Safari can pan the visual viewport without shrinking the layout viewport.
+      tray.toggleAttribute("data-keyboard", keyboard);
+      tray.style.left = box.left + "px";
+      tray.style.width = box.width + "px";
+      tray.style.top =
+        (keyboard
+          ? top + (pending ? height * 0.48 : height) - 10
+          : Math.min(box.bottom, top + height)) + "px";
+      tray.style.setProperty(
         "--writing-room",
-        Math.max(60, height - el.getBoundingClientRect().top - 86) + "px",
+        Math.max(64, (pending ? height * 0.48 : height) - 145) + "px",
       );
-      el.style.height = keyboard
-        ? Math.max(
-            140,
-            height + (vv?.offsetTop ?? 0) - el.getBoundingClientRect().top - 6,
-          ) + "px"
-        : "";
     }
     function settle() {
+      // On touch devices the keyboard may cover the page before the
+      // first visualViewport notification. Place blank paper in view now.
+      if (
+        document.activeElement === paper.current &&
+        paper.current &&
+        navigator.maxTouchPoints > 0
+      )
+        pending = true;
       cancelAnimationFrame(frame);
       const end = performance.now() + 650;
       function measure() {
@@ -95,10 +111,13 @@ export default function SkyPage() {
     const blur = () => {
       window.clearTimeout(blurTimer);
       blurTimer = window.setTimeout(() => {
-        if (!el.querySelector("textarea.wish-strip:focus")) keyboard = false;
+        if (document.activeElement !== paper.current) keyboard = false;
         adjust();
       }, 350);
     };
+    const observer = new ResizeObserver(adjust);
+    observer.observe(el);
+    adjust();
     vv?.addEventListener("resize", adjust);
     vv?.addEventListener("scroll", adjust);
     window.addEventListener("resize", adjust);
@@ -107,6 +126,7 @@ export default function SkyPage() {
     return () => {
       window.clearTimeout(blurTimer);
       cancelAnimationFrame(frame);
+      observer.disconnect();
       if (theme && old) theme.content = old;
       vv?.removeEventListener("resize", adjust);
       vv?.removeEventListener("scroll", adjust);
@@ -114,7 +134,7 @@ export default function SkyPage() {
       document.removeEventListener("focusin", settle);
       document.removeEventListener("focusout", blur);
     };
-  }, []);
+  }, [small, !!motion]);
   const current = stars.find((s) => s.id === motion?.s.id),
     owner = current?.authorId === me.id;
   const active = motion?.kind;
@@ -359,64 +379,73 @@ export default function SkyPage() {
               소원 쓰기
             </button>
           ) : (
-            <div className="sky-compose">
-              <button
-                className="sky-min"
-                aria-label="작성란 접기"
-                onClick={() => collapse(true)}
-              >
-                <ChevronDown size={18} />
-              </button>
-              <section className="paper-stack">
-                <textarea
-                  className="wish-strip"
-                  ref={paper}
-                  aria-label="소원"
-                  placeholder="우리, 나중에 같이…"
-                  rows={2}
-                  maxLength={90}
-                  value={text}
-                  readOnly={busy}
-                  onChange={(e) => {
-                    type(e.target.value.replace(/[\r\n]+/g, " "));
-                    e.target.style.height = "auto";
-                    e.target.style.height =
-                      Math.max(60, e.target.scrollHeight) + "px";
-                  }}
-                />
-              </section>
-              <div>
-                <label>
-                  <input
-                    type="checkbox"
-                    checked={secret}
-                    disabled={busy}
-                    onChange={(e) => lock(e.target.checked)}
-                  />
-                  비밀로 하기
-                </label>
-                <button
-                  className="gold"
-                  onPointerDown={(e) => {
-                    if (document.activeElement === paper.current)
-                      e.preventDefault();
-                  }}
-                  onClick={send}
-                  disabled={!text.trim() || busy || !sky.ready}
-                >
-                  <Send size={15} />
-                  별로 접어 보내기
-                </button>
-              </div>
-              <button
-                className="sky-draw"
-                onClick={draw}
-                disabled={busy || !sky.ready}
-              >
-                <Sparkles size={17} />
-                오늘 우리 뭐 할까?
-              </button>
-            </div>
+            createPortal(
+              <div className="sky-dock" ref={dock}>
+                <div className="sky-compose">
+                  <button
+                    className="sky-min"
+                    aria-label="작성란 접기"
+                    onClick={() => collapse(true)}
+                  >
+                    <ChevronDown size={18} />
+                  </button>
+                  <section className="paper-stack">
+                    <textarea
+                      className="wish-strip"
+                      ref={paper}
+                      aria-label="소원"
+                      placeholder="우리, 나중에 같이…"
+                      rows={2}
+                      maxLength={90}
+                      value={text}
+                      readOnly={busy}
+                      onFocus={(e) => {
+                        e.currentTarget.style.height =
+                          Math.max(64, e.currentTarget.scrollHeight) + "px";
+                      }}
+                      onChange={(e) => {
+                        type(e.target.value.replace(/[\r\n]+/g, " "));
+                        e.target.style.height = "auto";
+                        e.target.style.height =
+                          Math.max(64, e.target.scrollHeight) + "px";
+                      }}
+                    />
+                  </section>
+                  <div>
+                    <label>
+                      <input
+                        type="checkbox"
+                        checked={secret}
+                        disabled={busy}
+                        onChange={(e) => lock(e.target.checked)}
+                      />
+                      비밀로 하기
+                    </label>
+                    <button
+                      className="gold"
+                      onPointerDown={(e) => {
+                        if (document.activeElement === paper.current)
+                          e.preventDefault();
+                      }}
+                      onClick={send}
+                      disabled={!text.trim() || busy || !sky.ready}
+                    >
+                      <Send size={15} />
+                      별로 접어 보내기
+                    </button>
+                  </div>
+                  <button
+                    className="sky-draw"
+                    onClick={draw}
+                    disabled={busy || !sky.ready}
+                  >
+                    <Sparkles size={17} />
+                    오늘 우리 뭐 할까?
+                  </button>
+                </div>
+              </div>,
+              document.body,
+            )
           )}
         </>
       )}

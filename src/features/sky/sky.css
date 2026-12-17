@@ -28,7 +28,7 @@
   touch-action: none;
   cursor: grab;
 }
-.sky button:not(dialog *) {
+:is(.sky, .sky-dock) button:not(dialog *) {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -36,10 +36,10 @@
   color: inherit;
   transition: transform 0.17s cubic-bezier(0.23, 1, 0.32, 1);
 }
-.sky button:not(dialog *):active {
+:is(.sky, .sky-dock) button:not(dialog *):active {
   transform: scale(0.97);
 }
-.sky button:not(dialog *):focus-visible {
+:is(.sky, .sky-dock) button:not(dialog *):focus-visible {
   outline: 2px solid #ffe9b7;
   outline-offset: -2px;
 }
@@ -135,7 +135,7 @@
 .sky-compose > div {
   margin-top: 12px;
 }
-.sky .gold {
+:is(.sky, .sky-dock) .gold {
   background: #eccd99;
   color: #432b20;
   border-radius: 30px;
@@ -165,7 +165,7 @@
   display: block;
   width: 100%;
   padding: 10px 13px;
-  min-height: 60px;
+  min-height: 64px;
   border: 0;
   border-radius: 0;
   background-color: #f7e7c8;
@@ -299,7 +299,7 @@
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .sky button:not(dialog *) {
+  :is(.sky, .sky-dock) button:not(dialog *) {
     transition: none;
   }
 }
@@ -344,13 +344,11 @@
   background: #4e3027;
   overflow: hidden;
 }
-.sky[data-keyboard] :is(.sky-min, .sky-draw, .first-wish, .sky-tools) {
+:is(.sky, .sky-dock)[data-keyboard]
+  :is(.sky-min, .sky-draw, .first-wish, .sky-tools) {
   display: none !important;
 }
-.sky[data-keyboard] .sky-compose {
-  bottom: 6px;
-}
-.sky[data-keyboard] .wish-strip {
+.sky-dock[data-keyboard] .wish-strip {
   max-height: min(140px, var(--writing-room, 120px));
 }
 
@@ -421,4 +419,26 @@
   .sky .released {
     display: none;
   }
+}
+
+.sky-dock {
+  position: fixed;
+  z-index: 6;
+  transform: translate3d(0, -100%, 0);
+  color: #f5e7cf;
+  font-size: 14px;
+  pointer-events: none;
+}
+.sky-dock .sky-compose {
+  position: relative;
+  pointer-events: auto;
+}
+.sky-dock[data-keyboard] .sky-compose {
+  bottom: 0;
+}
+.sky-dock .sky-compose::before {
+  inset-inline: -5.55%;
+}
+body:has(dialog[open]) .sky-dock {
+  visibility: hidden;
 }
