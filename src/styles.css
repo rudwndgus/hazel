@@ -435,7 +435,7 @@ svg {
   padding: var(--bar-space) var(--gutter)
     max(var(--bar-space), env(safe-area-inset-bottom, 0px));
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 12px;
   align-items: center;
   background: #fffaf5e8;

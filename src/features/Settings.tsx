@@ -360,6 +360,16 @@ export function Settings({ close }: { close: () => void }) {
             {store.demo ? "로그인하기" : "로그아웃"}
           </button>
         )}
+        <label className="check-label">
+          <input
+            type="checkbox"
+            defaultChecked={localStorage.getItem("sky-sound") === "1"}
+            onChange={(e) =>
+              localStorage.setItem("sky-sound", e.target.checked ? "1" : "0")
+            }
+          />
+          별하늘 효과음
+        </label>
         <div className="settings-footer">
           <span>HAZEL</span>
           <small>

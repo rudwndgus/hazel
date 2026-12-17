@@ -12,6 +12,9 @@ import {
   getDoc,
   updateDoc,
   deleteDoc,
+  writeBatch,
+  collection,
+  getDocs,
   serverTimestamp,
   Timestamp,
   onSnapshot,
@@ -73,6 +76,69 @@ describe.skipIf(!enabled)("Firestore access boundaries", () => {
     });
   });
   afterAll(async () => env?.cleanup());
+  it("keeps wishes separate from couple metadata through edits, reveal and deletion", async () => {
+    const client = (uid: string) =>
+      env.authenticatedContext(uid, { email_verified: true }).firestore();
+    const a = client("alice"),
+      b = client("bob"),
+      outsider = client("outsider");
+    const path = "couples/pair/",
+      meta = path + "stars/sky1",
+      body = path + "wishes/sky1";
+    const stamp = serverTimestamp();
+    const data = {
+      authorId: "alice",
+      secret: true,
+      created: stamp,
+      updated: stamp,
+      done: false,
+      completed: null,
+      x: 0.2,
+      y: 0.5,
+      angle: 0,
+      depth: 0.3,
+      seed: 3,
+      scale: 1,
+      color: "sage",
+      eventId: "",
+      memoryId: "",
+    };
+    const tx = writeBatch(a);
+    tx.set(doc(a, meta), data);
+    tx.set(doc(a, body), { authorId: "alice", body: "only mine" });
+    await assertSucceeds(tx.commit());
+    await assertSucceeds(getDoc(doc(a, body)));
+    await assertSucceeds(getDoc(doc(b, meta)));
+    await assertFails(getDoc(doc(b, body)));
+    await assertFails(getDocs(collection(b, path + "wishes")));
+    await assertFails(getDoc(doc(outsider, meta)));
+    await assertFails(getDoc(doc(outsider, body)));
+    await assertFails(
+      updateDoc(doc(b, meta), { secret: false, updated: stamp }),
+    );
+    await assertFails(updateDoc(doc(b, body), { body: "edit" }));
+    await assertFails(
+      updateDoc(doc(a, meta), { body: "leak", updated: stamp }),
+    );
+    await assertFails(deleteDoc(doc(a, meta)));
+    await assertSucceeds(updateDoc(doc(a, body), { body: "revised" }));
+    await assertSucceeds(
+      updateDoc(doc(a, meta), { secret: false, updated: stamp }),
+    );
+    await assertSucceeds(getDoc(doc(b, body)));
+    await assertFails(getDoc(doc(outsider, body)));
+    await assertFails(
+      updateDoc(doc(a, meta), { secret: true, updated: stamp }),
+    );
+    await assertFails(updateDoc(doc(b, meta), { x: 0.8, updated: stamp }));
+    await assertSucceeds(
+      updateDoc(doc(b, meta), { done: true, completed: stamp, updated: stamp }),
+    );
+    const rm = writeBatch(a);
+    rm.delete(doc(a, meta));
+    rm.delete(doc(a, body));
+    await assertSucceeds(rm.commit());
+  });
   it("rejects unauthenticated and unrelated reads", async () => {
     await assertFails(
       getDoc(

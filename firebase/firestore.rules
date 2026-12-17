@@ -35,6 +35,37 @@ service cloud.firestore {
      && validProfile(request.resource.data)
      && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['activity','statusUpdatedAt']) || request.resource.data.statusUpdatedAt == request.time);
    }
+   match /stars/{id} {
+    function valid(s) {
+     return s.keys().hasOnly(['authorId','secret','done','created','updated','completed','x','y','depth','angle','scale','seed','color','eventId','memoryId','eventDate','memoryDate'])
+      && s.secret is bool && s.done is bool && s.updated == request.time
+      && (s.done ? s.completed is timestamp : s.completed == null)
+      && s.x is number && s.y is number && s.x >= 0 && s.x <= 1 && s.y >= 0 && s.y <= 1
+      && s.scale >= 0.6 && s.scale <= 1.4 && s.depth >= 0 && s.depth <= 1
+      && s.seed is int && s.angle is number && s.color in ['rose','sage']
+      && (!('eventDate' in s) || date(s.eventDate)) && (!('memoryDate' in s) || date(s.memoryDate))
+      && s.eventId.matches('[a-zA-Z0-9_-]{0,80}') && s.memoryId.matches('[a-zA-Z0-9_-]{0,80}');
+    }
+    allow read: if member(coupleId);
+    allow create: if member(coupleId) && request.resource.data.authorId == request.auth.uid
+      && request.resource.data.created == request.time && valid(request.resource.data)
+      && getAfter(/databases/$(database)/documents/couples/$(coupleId)/wishes/$(id)).data.authorId == request.auth.uid;
+    allow update: if member(coupleId) && valid(request.resource.data)
+      && (!resource.data.secret || resource.data.authorId == request.auth.uid)
+      && (!request.resource.data.secret || resource.data.secret)
+      && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['updated','secret','done','completed','eventId','memoryId','eventDate','memoryDate']);
+    allow delete: if member(coupleId) && resource.data.authorId == request.auth.uid
+      && !existsAfter(/databases/$(database)/documents/couples/$(coupleId)/wishes/$(id));
+   }
+   match /wishes/{id} {
+    function star() {return /databases/$(database)/documents/couples/$(coupleId)/stars/$(id);}
+    allow get: if member(coupleId) && (resource.data.authorId == request.auth.uid || get(star()).data.secret == false);
+    allow list: if member(coupleId) && resource.data.authorId == request.auth.uid;
+    allow create,update: if member(coupleId) && getAfter(star()).data.authorId == request.auth.uid
+      && request.resource.data.keys().hasOnly(['authorId','body']) && request.resource.data.authorId == request.auth.uid
+      && text(request.resource.data.body,90) && request.resource.data.body.size()>0;
+    allow delete: if member(coupleId) && resource.data.authorId == request.auth.uid && !existsAfter(star());
+   }
    match /events/{id} {
     function valid(d) {
      return d.keys().hasOnly(['id','coupleId','createdBy','ownerId','eventType','title','allDay','localStartDate','localEndDate','startsAtUtc','endsAtUtc','inputTimezone','notes','updatedBy','serverUpdatedAt'])

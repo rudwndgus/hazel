@@ -621,10 +621,12 @@ export function Calendar() {
   );
 }
 
-function EventEditor({
+export function EventEditor({
+  onSaved,
   entry,
   close,
 }: {
+  onSaved?: (id: string, date: string) => void;
   entry: CalendarEvent;
   close: () => void;
 }) {
@@ -641,7 +643,7 @@ function EventEditor({
       ? DateTime.fromISO(entry.endsAtUtc).setZone(zone).toFormat("HH:mm")
       : "21:00",
   );
-  const [fixedEnd, setFixedEnd] = useState(!!entry.title);
+  const [fixedEnd, setFixedEnd] = useState(!!entry.title && !onSaved);
   function shiftStart(date: string, time: string, minutes = 60) {
     setStart(time);
     // Use wall-clock arithmetic here. Resolve DST only with the selected zone on save.
@@ -694,7 +696,10 @@ function EventEditor({
     preview = userMessage(e);
   }
   return (
-    <Modal title={entry.title ? "일정 수정" : "일정 추가"} close={close}>
+    <Modal
+      title={entry.title && !onSaved ? "일정 수정" : "일정 추가"}
+      close={close}
+    >
       <form
         className="editor event-compose"
         onSubmit={async (e) => {
@@ -728,6 +733,7 @@ function EventEditor({
               reminderBaseUtc,
               updatedBy: store.me.id,
             });
+            onSaved?.(draft.id, draft.localStartDate);
             close();
           } catch (e) {
             setError(userMessage(e));
@@ -741,7 +747,7 @@ function EventEditor({
             <button
               key={kind}
               type="button"
-              disabled={!!entry.title && draft.eventType !== kind}
+              disabled={!!entry.title && !onSaved && draft.eventType !== kind}
               aria-pressed={draft.eventType === kind}
               onClick={() => setDraft({ ...draft, eventType: kind })}
             >

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import {
   Route,
   Routes,
@@ -9,6 +9,7 @@ import {
 } from "react-router-dom";
 import {
   Settings as SettingsIcon,
+  Star,
   PanelsTopLeft,
   CalendarDays,
   Leaf,
@@ -21,6 +22,7 @@ import { Calendar } from "./features/Calendar";
 import { Settings } from "./features/Settings";
 import { Connection } from "./features/Connection";
 import { authMessage } from "./lib/labels";
+const Sky = lazy(() => import("./features/sky/SkyPage"));
 export function App() {
   return (
     <Store>
@@ -117,12 +119,24 @@ function Shell() {
         )}
         <main>
           <Routes>
+            <Route
+              path="/sky"
+              element={
+                <Suspense fallback={<p role="status">하늘을 여는 중…</p>}>
+                  <Sky key={store.coupleId + ":" + store.me.id} />
+                </Suspense>
+              }
+            />
             <Route path="/" element={<Window />} />
             <Route path="/calendar" element={<Calendar />} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
         </main>
         <nav className="bottom-nav" aria-label="메인 메뉴">
+          <NavLink to="/sky">
+            <Star strokeWidth={1.5} />
+            <span>별하늘</span>
+          </NavLink>
           <NavLink end to="/">
             <PanelsTopLeft />
             <span>창문</span>

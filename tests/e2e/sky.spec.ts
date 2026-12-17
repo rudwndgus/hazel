@@ -1,0 +1,77 @@
+import { test, expect } from "@playwright/test";
+test("fold, restore, reveal, draw, link and finish a wish", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("./#/sky");
+  const btn = (name: string) => page.getByRole("button", { name, exact: true }),
+    click = (name: string) => btn(name).click();
+  const input = page.getByLabel("소원", { exact: true });
+  await expect(btn("우리의 별 0개")).toBeVisible();
+  await input.fill("  ");
+  await expect(btn("별로 접어 보내기")).toBeDisabled();
+  const wish = "같이 겨울 바다 보러 가기";
+  await input.fill(wish);
+  await page.getByLabel("비밀로 하기").check();
+  await page.context().setOffline(true);
+  await click("별로 접어 보내기");
+  await expect(page.getByText(/연결을 확인한 뒤/)).toBeVisible();
+  await expect(input).toHaveValue(wish);
+  await page.context().setOffline(false);
+  await click("별로 접어 보내기");
+  await expect(btn("우리의 별 1개")).toBeVisible();
+  await page.reload();
+  await click("오늘 우리 뭐 할까?");
+  await expect(page.getByText(/아직 뽑을/)).toBeVisible();
+  await click("나의 별 모아보기");
+  await click("공개");
+  await expect(btn(wish)).toHaveCount(0);
+  await click("비밀");
+  await click(wish);
+  await expect(btn("우리 이거 하자!")).toHaveCount(0);
+  page.on("dialog", (d) => d.accept());
+  await click("비밀 해제");
+  await expect(btn("우리 이거 하자!")).toBeVisible();
+  await click("다시 하늘로");
+  await click("오늘 우리 뭐 할까?");
+  await expect(page.locator(".wish-read")).toHaveCount(0);
+  await click("별 펼치기");
+  await expect(page.locator(".wish-read p")).toHaveText(wish);
+  await click("우리 이거 하자!");
+  await expect(page.getByLabel("제목", { exact: true })).toHaveValue(wish);
+  await page.getByLabel("시작 날짜").fill("2030-01-01");
+  await click("일정 저장");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await click("추억 남기기");
+  await click("기록 저장");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page.getByText("연결된 일정 보기")).toBeVisible();
+  await expect(page.getByText("추억 보기")).toBeVisible();
+  await click("소원을 이뤘어요");
+  await click("다시 하늘로");
+  await click("오늘 우리 뭐 할까?");
+  await expect(page.getByText(/아직 뽑을/)).toBeVisible();
+  await click("나의 별 모아보기");
+  await click("이룬 소원");
+  await click("하늘에서 별 찾기");
+  await expect(page.locator(".firmament")).toHaveAttribute("data-zoom", "3.00");
+  await click("나의 별 모아보기");
+  await click(wish);
+  await click("삭제");
+  await expect(btn("우리의 별 0개")).toBeVisible();
+});
+test("draw resolves to one actual star only after the dance", async ({
+  page,
+}) => {
+  await page.goto("./#/sky");
+  const button = (name: string) =>
+    page.getByRole("button", { name, exact: true });
+  await page.getByLabel("소원", { exact: true }).fill("첫눈");
+  await button("별로 접어 보내기").click();
+  await expect(page.locator("[data-motion=send]")).toBeVisible();
+  await expect(button("우리의 별 1개")).toBeVisible({ timeout: 7500 });
+  await button("오늘 우리 뭐 할까?").click();
+  await expect(page.locator("[data-motion=draw]")).toBeVisible();
+  await button("별 펼치기").click();
+  await expect(page.locator(".wish-read p")).toHaveText("첫눈");
+});

@@ -18,6 +18,7 @@ test("mobile room, eleven statuses, independent availability and refresh", async
   page.on("pageerror", (e) => errors.push(e.message));
   await expect(page.getByRole("link", { name: "HAZEL 창문 홈" })).toBeVisible();
   await expect(page.getByRole("navigation").getByRole("link")).toHaveText([
+    "별하늘",
     "창문",
     "달력",
   ]);
@@ -196,6 +197,7 @@ test("retired note links return to the window without deleting legacy browser re
   await page.reload();
   await expect(page).toHaveURL(/#\/$/);
   await expect(page.getByRole("navigation").getByRole("link")).toHaveText([
+    "별하늘",
     "창문",
     "달력",
   ]);

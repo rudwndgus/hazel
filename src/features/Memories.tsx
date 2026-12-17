@@ -305,7 +305,11 @@ export function MemoryEditor({
   events,
   close,
   writeLocal,
+  initialTitle = "",
+  onSaved,
 }: {
+  initialTitle?: string;
+  onSaved?: (id: string, date: string) => void;
   entry?: Memory;
   date: string;
   event?: CalendarEvent;
@@ -321,7 +325,7 @@ export function MemoryEditor({
         authorId: store.me.id,
         authorTimezone: store.me.timezone,
         localDate: date,
-        title: "",
+        title: initialTitle,
         content: "",
         mood: "",
         eventId: event?.id ?? "",
@@ -426,6 +430,7 @@ export function MemoryEditor({
                 body: JSON.stringify(record),
               });
             }
+            onSaved?.(record.id, record.localDate);
             close();
           } catch (e) {
             setError(userMessage(e));
