@@ -42,24 +42,60 @@ export default function SkyPage() {
     focus = useRef<HTMLButtonElement>(null);
   const day = today(me.timezone),
     memories = useMemories(day.slice(0, 7), 24, false, false);
+  const skyRef = useRef<HTMLElement>(null);
   useEffect(() => {
-    const vv = window.visualViewport;
-    const adjust = () => {
-      const el = paper.current?.closest<HTMLElement>(".sky");
-      if (el)
-        el.style.height =
-          vv && document.activeElement === paper.current
-            ? Math.max(
-                195,
-                vv.height + vv.offsetTop - el.getBoundingClientRect().top - 10,
-              ) + "px"
-            : "";
+    const el = skyRef.current!,
+      vv = window.visualViewport;
+    const theme = document.querySelector<HTMLMetaElement>(
+      'meta[name="theme-color"]',
+    );
+    const old = theme?.content;
+    if (theme) theme.content = "#251916";
+    let baseline = window.innerHeight,
+      keyboard = false;
+    let width = window.innerWidth,
+      blurTimer = 0;
+    function adjust() {
+      if (width !== window.innerWidth) {
+        width = window.innerWidth;
+        baseline = window.innerHeight;
+      }
+      const focused = document.activeElement?.matches(
+        ".sky textarea.wish-strip",
+      );
+      const height = vv?.height ?? window.innerHeight;
+      if (!keyboard && !focused) baseline = window.innerHeight;
+      keyboard =
+        !!(focused || keyboard) &&
+        Math.max(baseline, window.innerHeight) - height > 95;
+      el.toggleAttribute("data-keyboard", keyboard);
+      el.style.height = keyboard
+        ? Math.max(
+            195,
+            height + (vv?.offsetTop ?? 0) - el.getBoundingClientRect().top - 6,
+          ) + "px"
+        : "";
+    }
+    const blur = () => {
+      window.clearTimeout(blurTimer);
+      blurTimer = window.setTimeout(() => {
+        if (!el.querySelector("textarea.wish-strip:focus")) keyboard = false;
+        adjust();
+      }, 350);
     };
     vv?.addEventListener("resize", adjust);
-    document.addEventListener("focusout", adjust);
+    vv?.addEventListener("scroll", adjust);
+    window.addEventListener("resize", adjust);
+    document.addEventListener("focusin", adjust);
+    document.addEventListener("focusout", blur);
     return () => {
+      window.clearTimeout(blurTimer);
+      if (theme && old) theme.content = old;
       vv?.removeEventListener("resize", adjust);
-      document.removeEventListener("focusout", adjust);
+      vv?.removeEventListener("scroll", adjust);
+      window.removeEventListener("resize", adjust);
+      document.removeEventListener("focusin", adjust);
+      document.removeEventListener("focusout", blur);
     };
   }, []);
   const current = stars.find((s) => s.id === motion?.s.id),
@@ -145,7 +181,7 @@ export default function SkyPage() {
     if (motion || !text.trim() || busy || !paper.current) return;
     const rect = paper.current.getBoundingClientRect();
     paper.current.blur();
-    paper.current.closest<HTMLElement>(".sky")!.style.height = "";
+
     void run(async () => {
       const s = await sky.create(text.trim(), secret);
       sound("send");
@@ -165,6 +201,7 @@ export default function SkyPage() {
     sound("draw");
     move({
       kind: "draw",
+      started: performance.now(),
       s,
       ids: [
         s.id,
@@ -211,7 +248,12 @@ export default function SkyPage() {
   const close = () => setLink("");
   const wish = motion?.text || "";
   return (
-    <section className="sky" data-motion={active || "idle"} aria-label="별하늘">
+    <section
+      ref={skyRef}
+      className="sky"
+      data-motion={active || "idle"}
+      aria-label="별하늘"
+    >
       <Scene
         uid={me.id}
         ready={sky.ready}

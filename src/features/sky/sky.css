@@ -196,7 +196,6 @@
   padding: max(20px, calc(32cqh - 62px)) 5% 14px;
   overflow: auto;
   text-align: center;
-  background: linear-gradient(transparent, #25151180 42%, transparent);
 }
 .wish-read small {
   display: block;
@@ -204,8 +203,7 @@
 }
 .wish-read p {
   margin-bottom: 18px;
-  display: flex;
-  align-items: center;
+  display: block;
   text-align: left;
 }
 .wish-read > div {
@@ -320,4 +318,51 @@
 .wish-read a {
   line-height: 44px;
   color: #f3d5a5;
+}
+
+.app-shell:has(.sky) {
+  background: #251916;
+}
+.app-shell:has(.sky) .app-header {
+  background: #251916;
+  color: #f4e5cc;
+  border-color: #f6d4a11a;
+}
+.app-shell:has(.sky) .brand svg {
+  color: #e0bd86;
+}
+.app-shell:has(.sky) :is(.brand small, .app-header .icon-button) {
+  color: #d6bdac;
+}
+.app-shell:has(.sky) .app-header .icon-button:hover {
+  background: #ffffff10;
+}
+.app-shell:has(.sky) .bottom-nav {
+  border-color: #efcd9826;
+  background: #40281f;
+  box-shadow: none;
+}
+.app-shell:has(.sky) .bottom-nav a {
+  color: #d9c3b0;
+}
+.app-shell:has(.sky) .bottom-nav a.active {
+  color: #ffdda0;
+  background: #fbc98012;
+}
+.app-shell:has(.sky[data-keyboard]) .bottom-nav {
+  display: none;
+}
+.app-shell:has(.sky[data-keyboard]) > main {
+  background: #4e3027;
+  overflow: hidden;
+}
+.sky[data-keyboard] :is(.sky-min, .sky-draw, .first-wish, .sky-tools) {
+  display: none !important;
+}
+.sky[data-keyboard] .sky-compose {
+  max-height: 100%;
+  overflow: auto;
+}
+.sky[data-keyboard] .wish-strip {
+  max-height: min(32vh, 140px);
 }

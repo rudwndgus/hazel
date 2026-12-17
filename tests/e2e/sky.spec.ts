@@ -60,6 +60,30 @@ test("fold, restore, reveal, draw, link and finish a wish", async ({
   await click("삭제");
   await expect(btn("우리의 별 0개")).toBeVisible();
 });
+test("the keyboard leaves room for the wish, and sky colors stay on this route", async ({
+  page,
+}) => {
+  await page.goto("./#/sky");
+  const paper = page.getByLabel("소원", { exact: true }),
+    nav = page.locator(".bottom-nav");
+  await expect(nav).toHaveCSS("background-color", "rgb(64, 40, 31)");
+  await expect(page.locator(".app-header")).toHaveCSS(
+    "background-color",
+    "rgb(37, 25, 22)",
+  );
+  await paper.fill("함께 밤하늘 보기");
+  await page.setViewportSize({ width: 390, height: 448 });
+  await expect(nav).toBeHidden();
+  await expect(paper).toBeInViewport({ ratio: 1 });
+  await expect(
+    page.getByRole("button", { name: "별로 접어 보내기" }),
+  ).toBeInViewport({ ratio: 1 });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(nav).toBeVisible();
+  await expect(paper).toHaveValue("함께 밤하늘 보기");
+  await nav.getByText("창문").click();
+  await expect(nav).not.toHaveCSS("background-color", "rgb(64, 40, 31)");
+});
 test("draw resolves to one actual star only after the dance", async ({
   page,
 }) => {

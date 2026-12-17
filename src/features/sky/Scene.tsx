@@ -18,17 +18,23 @@ export type Motion = {
   s: Star;
   text: string;
   ids?: string[];
+  started?: number;
   paper?: DOMRect;
 };
+const lift = 580,
+  folding = 4350,
+  landing = 1100,
+  unfold = 3820,
+  approach = 680;
 export const durations = {
-  send: 3700,
-  open: 2200,
+  send: lift + folding + landing,
+  open: approach + unfold,
   locked: 2020,
   draw: 3800,
   drawn: 0,
-  reveal: 1600,
-  back: 2180,
-  release: 600,
+  reveal: unfold,
+  back: approach + unfold,
+  release: approach,
   find: 1000,
   read: 0,
 };
@@ -179,18 +185,18 @@ export function Scene(props: {
       if (!w || !h) return;
       if (prev !== m) {
         prev = m;
-        begin = now;
+        begin = m?.kind === "draw" ? (m.started ?? now) : now;
         startCam = cam;
         pointers.clear();
         if (m) {
-          const width = m.paper?.width || w - 40;
+          const width = m.paper?.width || w * 0.9;
           tex = texture(
             m.text,
             width,
             m.paper?.height ||
               Math.max(
-                58,
-                36 +
+                60,
+                20 +
                   22 *
                     Math.ceil(
                       m.text.length /
@@ -208,7 +214,7 @@ export function Scene(props: {
       const time = reduced.matches ? 0 : now * 0.001;
       const cx = w / 2,
         cy = h * 0.46,
-        R = Math.min(84, w * 0.212, h * 0.21);
+        R = Math.min(59, w * 0.15, h * 0.16);
       if (m && (m.kind === "send" || m.kind === "draw" || m.kind === "find")) {
         const f = ease(
             t / (m.kind === "send" ? 2200 : m.kind === "find" ? 920 : 400),
@@ -253,7 +259,7 @@ export function Scene(props: {
           a: s.angle + (reduced.matches ? 0 : drift * 0.055),
           r: Math.min(
             130,
-            Math.min(26, Math.max(4, 135 / Math.sqrt(stars.length || 1))) *
+            Math.min(15, Math.max(3, 98 / Math.sqrt(stars.length || 1))) *
               s.scale *
               (0.82 + s.depth * 0.28) *
               cam.z,
@@ -299,7 +305,7 @@ export function Scene(props: {
         if (s.done || (m?.kind === "find" && s.id === m.s.id))
           dust(x, y, r * 1.23, 0.09);
         star(g, s, x, y, r, a);
-        if (s.done && r > 14) {
+        if (s.done && r > 9) {
           g.strokeStyle = "#78502d";
           g.lineWidth = 1.7;
           g.beginPath();
@@ -315,7 +321,13 @@ export function Scene(props: {
       if (kind !== "find" && kind !== "send") {
         g.fillStyle =
           "rgba(26,13,10," +
-          (kind === "read" ? 0.83 : 0.58) *
+          (kind === "read"
+            ? 0.83
+            : kind === "open" || kind === "reveal"
+              ? mix(0.58, 0.83, ease((t - durations[kind] + 900) / 900))
+              : kind === "back"
+                ? mix(0.83, 0.58, ease(t / 900))
+                : 0.58) *
             (kind === "back" || kind === "release"
               ? ease((durations[kind] - t) / 500)
               : kind === "locked"
@@ -375,7 +387,7 @@ export function Scene(props: {
             mix(
               mix(
                 v.r,
-                Math.min(20, 145 / group.length) + 5 * Math.sin(angle),
+                Math.min(15, 136 / group.length) * (1 + 0.24 * Math.sin(angle)),
                 u,
               ),
               win ? R : v.r,
@@ -395,58 +407,51 @@ export function Scene(props: {
           mix(y, cy, b),
           mix(r, R, b),
           mix(a, 0, b) +
-            0.11 *
-              Math.sin(t * 0.026) *
+            0.035 *
+              Math.sin(t * 0.009) *
               Math.sin(Math.PI * clamp((t - 650) / 600)),
           0.16,
           1 - 0.48 * Math.sin(Math.PI * clamp((t - 620) / 590)),
         );
       } else if (kind === "send") {
-        if (t < 2780) {
+        if (t < lift + folding) {
           const rect = el.getBoundingClientRect(),
-            u = ease(t / 650),
+            u = ease(t / 820),
             p = m.paper!;
           ribbon(
             g,
             s,
             tex,
-            clamp((t - 320) / 2460),
+            clamp((t - lift) / folding),
             mix(p.left + p.width / 2 - rect.left, cx, u),
             mix(p.top + p.height / 2 - rect.top, cy, u),
             R,
-            Math.PI * ease((t - 2150) / 630) - Math.sin(u * Math.PI) * 0.1,
+            -Math.sin(u * Math.PI) * 0.035,
           );
         } else {
-          const u = ease((t - 2780) / 920),
+          const u = ease((t - lift - folding) / landing),
             path = (v: number) => [
               mix(cx, x, v) + Math.sin(Math.PI * v) * (x > cx ? -44 : 44),
               mix(cy, y, v) - Math.sin(Math.PI * v) * Math.min(78, h * 0.14),
             ];
           trail(path, u);
           const [px, py] = path(u);
-          star(
-            g,
-            s,
-            px,
-            py + Math.sin(u * 12.56) * 3,
-            mix(R, r, u),
-            mix(Math.PI, a + 6.283, u),
-          );
+          star(g, s, px, py, mix(R, r, u), mix(0, a, u));
         }
       } else if (kind !== "read" && kind !== "find") {
         const k =
           kind === "open"
             ? t
             : kind === "back"
-              ? 2180 - t
+              ? durations.back - t
               : kind === "release"
-                ? 600 - t
-                : 600 + t;
-        if (k <= 600) {
-          const u = ease(k / 600);
+                ? approach - t
+                : approach + t;
+        if (k <= approach) {
+          const u = ease(k / approach);
           star(g, s, mix(x, cx, u), mix(y, cy, u), mix(r, R, u), mix(a, 0, u));
         } else {
-          const u = clamp((k - 600) / 1580);
+          const u = clamp((k - approach) / unfold);
           ribbon(
             g,
             s,
@@ -461,7 +466,7 @@ export function Scene(props: {
               ease((u - 0.65) / 0.35),
             ),
             R,
-            Math.PI * (ease(u * 4) + ease((u - 0.33) * 2)),
+            0,
           );
         }
       }

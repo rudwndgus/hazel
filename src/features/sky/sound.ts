@@ -42,12 +42,12 @@ export function sound(kind: string) {
     );
     return;
   }
-  if (kind === "send") bell(2.65, 880);
+  if (kind === "send") bell(4.72, 880);
   for (const t of kind === "send"
-    ? [0.35, 0.69, 1, 1.29, 1.55, 1.8, 2.8]
-    : [0.23, 0.54, 0.79, 1.1]) {
+    ? [0.66, 1.21, 1.78, 2.35, 2.91, 3.45, 4.95]
+    : [0.84, 1.51, 2.12, 2.76, 3.24]) {
     const n = a.createBufferSource(),
-      b = a.createBuffer(1, a.sampleRate * (t > 2 ? 0.72 : 0.19), a.sampleRate),
+      b = a.createBuffer(1, a.sampleRate * (t > 4 ? 0.72 : 0.19), a.sampleRate),
       g = a.createGain(),
       f = a.createBiquadFilter();
     const d = b.getChannelData(0);
@@ -55,7 +55,7 @@ export function sound(kind: string) {
       d[i] = (Math.random() - 0.5) * Math.sin((Math.PI * i) / d.length);
     n.buffer = b;
     g.gain.value = 0.043;
-    f.frequency.value = t > 2 ? 640 : 2300;
+    f.frequency.value = t > 4 ? 640 : 2300;
     n.connect(f).connect(g).connect(a.destination);
     n.start(base + t);
   }

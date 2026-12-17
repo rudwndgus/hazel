@@ -7,7 +7,7 @@ type C = CanvasRenderingContext2D;
 const { PI, cos, sin } = Math,
   unit = sin(PI / 5),
   H = 1 + cos(PI / 5),
-  N = 18,
+  N = 13,
   W = unit * (N - 1);
 const flat: P[] = Array.from({ length: N }, (_, i) => [
   i * unit,
@@ -15,8 +15,8 @@ const flat: P[] = Array.from({ length: N }, (_, i) => [
   0,
 ]);
 flat.unshift([0, H, 0]);
-flat.push([W, 0, 0]);
-// Rodrigues rotation. All downstream vertices share the same hinge, including the two half-width tails.
+flat.push([W, H, 0]);
+// Rodrigues rotation. Keep the long end on the page and turn only the folded packet.
 function turn(p: P, a: P, b: P, angle: number): P {
   let x = b[0] - a[0],
     y = b[1] - a[1],
@@ -39,12 +39,13 @@ function turn(p: P, a: P, b: P, angle: number): P {
 }
 export function fold(t: number) {
   const points = flat.slice();
-  // Tuck the leading short end under. Alternate the diagonal creases to wind around the five edges.
-  points[0] = turn(points[0], points[1], points[2], PI * ease(t * 9));
-  for (let i = 2; i < N; i++) {
-    const f = ease((t * 17 - (i - 2)) / 1.7);
+  // The unwrapped lettering stays still relative to the strip. Only the
+  // leading packet rolls over each diagonal. Finish with the free end.
+  const progress = t * (N - 1 + 0.35);
+  for (let i = 1; i < N - 1; i++) {
+    const f = ease((progress - i + 1) / 1.35);
     if (!f) break;
-    for (let j = i + 2; j < points.length; j++)
+    for (let j = 0; j < i; j++)
       points[j] = turn(
         points[j],
         points[i],
@@ -52,6 +53,12 @@ export function fold(t: number) {
         (i % 2 ? 1 : -1) * PI * f,
       );
   }
+  points[N + 1] = turn(
+    points[N + 1],
+    points[N - 1],
+    points[N],
+    PI * ease((progress - N + 2) / 1.35),
+  );
   return points;
 }
 export function paperColor(s: Star) {
@@ -212,7 +219,7 @@ export function ribbon(
   r: number,
   angle: number,
 ) {
-  const f = ease(t / 0.78),
+  const f = clamp(t / 0.78),
     p = ease((t - 0.79) / 0.19);
   if (t >= 0.78) {
     star(
@@ -222,30 +229,24 @@ export function ribbon(
       y,
       r,
       angle,
-      0.16 * ease((t - 0.79) * 5) + sin(PI * p) * 0.4,
+      0.16 * ease((t - 0.79) * 5) + sin(PI * p) * 0.1,
       p,
     );
     return;
   }
   const pts = fold(f);
-  const min = Math.min(...pts.map((v) => v[0])),
-    max = Math.max(...pts.map((v) => v[0]));
-  const zoom = mix(tex.width / 2 / W, r, ease((f - 0.48) / 0.52));
-  const sx = Math.min(
-      zoom,
-      tex.width / 2 / Math.max(2, max - min),
-      (c.canvas.clientHeight * 0.76) /
-        Math.max(1, ...pts.map((v) => Math.abs(v[1] - 0.87) * 2)),
-    ),
-    sy = mix(tex.height / 2 / H, sx, ease(f * 3));
+  // A continuous guide for the fold centre avoids a reframe on every hinge.
+  const centre = mix(W / 2, W - unit, f);
+  const sx = mix(tex.width / 2 / W, r, ease(f)),
+    sy = mix(tex.height / 2 / H, r, ease(f));
   c.save();
   c.translate(x, y);
   c.rotate(angle);
   const q = pts.map(
     ([a, b, z]) =>
       [
-        (a - (min + max) / 2) * sx + z * sx * 0.13,
-        (b - mix(H / 2, cos(PI / 5), f)) * sy - z * sy * 0.22,
+        (a - centre) * sx + z * sx * 0.05,
+        (b - mix(H / 2, cos(PI / 5), f)) * sy - z * sy * 0.09,
         z,
       ] as P,
   );
@@ -276,7 +277,7 @@ export function ribbon(
     ];
     const [A, B] = coef(0),
       [D, E] = coef(1);
-    const wrapped = f * 17 > i - 0.2 && f > 0.045;
+    const wrapped = f * (N - 0.65) > i + 0.48;
     c.fillStyle = wrapped ? paperColor(s) : "#f7e7c8";
     c.fill();
     c.strokeStyle = wrapped ? "#70432940" : "#f7e7c8";
