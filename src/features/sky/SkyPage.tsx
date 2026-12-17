@@ -1,3 +1,4 @@
+import { flushSync } from "react-dom";
 import { useEffect, useRef, useState } from "react";
 import { Timestamp } from "firebase/firestore";
 import {
@@ -55,6 +56,7 @@ export default function SkyPage() {
       keyboard = false;
     let width = window.innerWidth,
       blurTimer = 0;
+    let frame = 0;
     function adjust() {
       if (width !== window.innerWidth) {
         width = window.innerWidth;
@@ -68,13 +70,27 @@ export default function SkyPage() {
       keyboard =
         !!(focused || keyboard) &&
         Math.max(baseline, window.innerHeight) - height > 95;
+      if (focused && el.parentElement) el.parentElement.scrollTop = 0;
       el.toggleAttribute("data-keyboard", keyboard);
+      el.style.setProperty(
+        "--writing-room",
+        Math.max(60, height - el.getBoundingClientRect().top - 86) + "px",
+      );
       el.style.height = keyboard
         ? Math.max(
-            195,
+            140,
             height + (vv?.offsetTop ?? 0) - el.getBoundingClientRect().top - 6,
           ) + "px"
         : "";
+    }
+    function settle() {
+      cancelAnimationFrame(frame);
+      const end = performance.now() + 650;
+      function measure() {
+        adjust();
+        if (performance.now() < end) frame = requestAnimationFrame(measure);
+      }
+      measure();
     }
     const blur = () => {
       window.clearTimeout(blurTimer);
@@ -86,15 +102,16 @@ export default function SkyPage() {
     vv?.addEventListener("resize", adjust);
     vv?.addEventListener("scroll", adjust);
     window.addEventListener("resize", adjust);
-    document.addEventListener("focusin", adjust);
+    document.addEventListener("focusin", settle);
     document.addEventListener("focusout", blur);
     return () => {
       window.clearTimeout(blurTimer);
+      cancelAnimationFrame(frame);
       if (theme && old) theme.content = old;
       vv?.removeEventListener("resize", adjust);
       vv?.removeEventListener("scroll", adjust);
       window.removeEventListener("resize", adjust);
-      document.removeEventListener("focusin", adjust);
+      document.removeEventListener("focusin", settle);
       document.removeEventListener("focusout", blur);
     };
   }, []);
@@ -179,11 +196,17 @@ export default function SkyPage() {
   }
   function send() {
     if (motion || !text.trim() || busy || !paper.current) return;
-    const rect = paper.current.getBoundingClientRect();
+    const sheet = paper.current;
+    const closing = skyRef.current?.hasAttribute("data-keyboard");
+    const settled = closing
+      ? new Promise<void>((resolve) => window.setTimeout(resolve, 380))
+      : Promise.resolve();
     paper.current.blur();
 
     void run(async () => {
       const s = await sky.create(text.trim(), secret);
+      await settled;
+      const rect = sheet.getBoundingClientRect();
       sound("send");
       move({ kind: "send", s, text: text.trim(), paper: rect });
       type("");
@@ -265,6 +288,23 @@ export default function SkyPage() {
         hide={() => collapse(!small)}
         collapsed={small}
       />
+      {motion?.kind === "send" && motion.paper && (
+        <div
+          aria-hidden="true"
+          className="paper-stack released"
+          style={{
+            height: motion.paper.height,
+            width: motion.paper.width,
+            left:
+              motion.paper.left -
+              (skyRef.current?.getBoundingClientRect().left ?? 0),
+            top:
+              motion.paper.top -
+              (skyRef.current?.getBoundingClientRect().top ?? 0) +
+              4,
+          }}
+        />
+      )}
       {!motion && (
         <>
           <div className="sky-top">
@@ -308,7 +348,13 @@ export default function SkyPage() {
             </div>
           )}
           {small ? (
-            <button className="sky-write" onClick={() => collapse(false)}>
+            <button
+              className="sky-write"
+              onClick={() => {
+                flushSync(() => collapse(false));
+                paper.current?.focus({ preventScroll: true });
+              }}
+            >
               <Feather size={17} />
               소원 쓰기
             </button>
@@ -321,22 +367,24 @@ export default function SkyPage() {
               >
                 <ChevronDown size={18} />
               </button>
-              <textarea
-                className="wish-strip"
-                ref={paper}
-                aria-label="소원"
-                placeholder="우리, 나중에 같이…"
-                rows={2}
-                maxLength={90}
-                value={text}
-                readOnly={busy}
-                onChange={(e) => {
-                  type(e.target.value.replace(/[\r\n]+/g, " "));
-                  e.target.style.height = "auto";
-                  e.target.style.height =
-                    Math.max(60, e.target.scrollHeight) + "px";
-                }}
-              />
+              <section className="paper-stack">
+                <textarea
+                  className="wish-strip"
+                  ref={paper}
+                  aria-label="소원"
+                  placeholder="우리, 나중에 같이…"
+                  rows={2}
+                  maxLength={90}
+                  value={text}
+                  readOnly={busy}
+                  onChange={(e) => {
+                    type(e.target.value.replace(/[\r\n]+/g, " "));
+                    e.target.style.height = "auto";
+                    e.target.style.height =
+                      Math.max(60, e.target.scrollHeight) + "px";
+                  }}
+                />
+              </section>
               <div>
                 <label>
                   <input
@@ -349,6 +397,10 @@ export default function SkyPage() {
                 </label>
                 <button
                   className="gold"
+                  onPointerDown={(e) => {
+                    if (document.activeElement === paper.current)
+                      e.preventDefault();
+                  }}
                   onClick={send}
                   disabled={!text.trim() || busy || !sky.ready}
                 >

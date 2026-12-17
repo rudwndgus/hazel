@@ -21,10 +21,10 @@ export type Motion = {
   started?: number;
   paper?: DOMRect;
 };
-const lift = 580,
-  folding = 4350,
-  landing = 1100,
-  unfold = 3820,
+const lift = 460,
+  folding = 3000,
+  landing = 940,
+  unfold = 3190,
   approach = 680;
 export const durations = {
   send: lift + folding + landing,
@@ -416,7 +416,7 @@ export function Scene(props: {
       } else if (kind === "send") {
         if (t < lift + folding) {
           const rect = el.getBoundingClientRect(),
-            u = ease(t / 820),
+            u = ease((t - 120) / 495),
             p = m.paper!;
           ribbon(
             g,
@@ -427,6 +427,7 @@ export function Scene(props: {
             mix(p.top + p.height / 2 - rect.top, cy, u),
             R,
             -Math.sin(u * Math.PI) * 0.035,
+            clamp(t / 380),
           );
         } else {
           const u = ease((t - lift - folding) / landing),

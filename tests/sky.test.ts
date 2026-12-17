@@ -1,5 +1,6 @@
 import { test, expect } from "vitest";
-import { fold } from "../src/features/sky/paper";
+import { wind, stations } from "../src/features/sky/winding";
+import { fold, corners } from "../src/features/sky/paper";
 test("rolling folds leave the long tail stationary until the last tuck", () => {
   const start = fold(0);
   for (const t of [0.12, 0.33, 0.55, 0.75]) {
@@ -22,4 +23,24 @@ test("paper hinges preserve all triangle lengths and wind around exactly five co
   for (const [i, p] of corners.entries())
     for (let j = 0; j < 3; j++) expect(p[j]).toBeCloseTo(corners[i % 5][j], 6);
   expect(new Set(corners.slice(0, 5).map((p) => p[0].toFixed(3))).size).toBe(5);
+});
+
+test("thread a short tip, follow the winding edge, and tuck into the packet", () => {
+  const start = wind(0, corners),
+    tip = wind(0.07, corners);
+  expect(tip[0][0][2]).toBeGreaterThan(0.3);
+  expect(tip.at(-1)).toEqual(start.at(-1));
+  const loop = wind(0.245, corners);
+  const heights = loop.slice(0, 31).map(([a, b]) => (a[2] + b[2]) / 2);
+  expect(Math.max(...heights)).toBeGreaterThan(0.25);
+  expect(Math.min(...heights)).toBeLessThan(-0.08);
+  const a = wind(0.46, corners),
+    b = wind(0.57, corners);
+  expect(a[stations.indexOf(0.44)]).toEqual(b[stations.indexOf(0.44)]);
+  expect(a.at(-1)).not.toEqual(b.at(-1));
+  const flat = wind(0.82, corners);
+  expect(flat.at(-1)![0][2]).toBeLessThan(0);
+  for (const section of flat)
+    for (const [x, y] of section)
+      expect(Math.hypot(x, y)).toBeLessThanOrEqual(1.001);
 });

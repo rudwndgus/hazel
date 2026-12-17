@@ -71,6 +71,14 @@ test("the keyboard leaves room for the wish, and sky colors stay on this route",
     "background-color",
     "rgb(37, 25, 22)",
   );
+  await page.getByRole("button", { name: "작성란 접기" }).click();
+  await page.getByRole("button", { name: "소원 쓰기" }).click();
+  await expect(paper).toBeFocused();
+  await expect(paper).toHaveValue("");
+  await page.setViewportSize({ width: 390, height: 448 });
+  await expect(nav).toBeHidden();
+  await expect(page.locator(".paper-stack")).toBeInViewport({ ratio: 1 });
+  await expect(paper).toBeInViewport({ ratio: 1 });
   await paper.fill("함께 밤하늘 보기");
   await page.setViewportSize({ width: 390, height: 448 });
   await expect(nav).toBeHidden();
@@ -93,6 +101,7 @@ test("draw resolves to one actual star only after the dance", async ({
   await page.getByLabel("소원", { exact: true }).fill("첫눈");
   await button("별로 접어 보내기").click();
   await expect(page.locator("[data-motion=send]")).toBeVisible();
+  await expect(page.locator(".paper-stack.released")).toHaveCount(1);
   await expect(button("우리의 별 1개")).toBeVisible({ timeout: 7500 });
   await button("오늘 우리 뭐 할까?").click();
   await expect(page.locator("[data-motion=draw]")).toBeVisible();

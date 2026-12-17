@@ -1,3 +1,4 @@
+import { wind, stations, type Point } from "./winding";
 import type { Star } from "./skyStore";
 export const clamp = (x: number) => Math.max(0, Math.min(1, x));
 export const ease = (x: number) => clamp(x) ** 2 * (3 - 2 * clamp(x));
@@ -16,7 +17,7 @@ const flat: P[] = Array.from({ length: N }, (_, i) => [
 ]);
 flat.unshift([0, H, 0]);
 flat.push([W, H, 0]);
-// Rodrigues rotation. Keep the long end on the page and turn only the folded packet.
+// Static crease net. Solve its five corners once; the animated surface is driven by wind().
 function turn(p: P, a: P, b: P, angle: number): P {
   let x = b[0] - a[0],
     y = b[1] - a[1],
@@ -82,7 +83,8 @@ function grain(c: C, r: number) {
 function cap(c: C, color: string, p: number, tilt: number) {
   const ring: P[] = [];
   for (let i = 0; i < 10; i++) {
-    const r = i % 2 ? mix(cos(PI / 5), 0.565, p) : 1,
+    const press = ease((p - ((i + 3) % 10) * 0.028) / 0.78);
+    const r = i % 2 ? mix(cos(PI / 5), 0.565, press) : 1,
       a = PI / 2 + (i * PI) / 5;
     ring.push([cos(a) * r, sin(a) * r, i % 2 ? 0.07 * p : 0]);
   }
@@ -148,6 +150,17 @@ function cap(c: C, color: string, p: number, tilt: number) {
   c.translate(0, -1.6);
   c.strokeStyle = "#fff6cd7a";
   c.stroke();
+  // The upper layer overlaps the pocket. Carry the crease with the rim as it puffs.
+  c.beginPath();
+  const top = project(ring[5]);
+  c.moveTo(...top);
+  c.lineTo(...project(ring[8]));
+  c.lineWidth = 1.8;
+  c.strokeStyle = "rgba(94,53,27," + (0.32 - 0.18 * p) + ")";
+  c.stroke();
+  c.translate(0, -1.7);
+  c.strokeStyle = "rgba(255,249,220,.38)";
+  c.stroke();
   outline();
   grain(c, 130);
   c.restore();
@@ -209,6 +222,12 @@ export function texture(text: string, w: number, h: number) {
   c.fillText(line, 13, y);
   return el;
 }
+const net = fold(1);
+export const corners: Point[] = [2, 4, 1, 3, 5].map((i) => [
+  net[i][0] - W + unit,
+  net[i][1] - cos(PI / 5),
+  0,
+]);
 export function ribbon(
   c: C,
   s: Star,
@@ -218,55 +237,111 @@ export function ribbon(
   y: number,
   r: number,
   angle: number,
+  peel = 1,
 ) {
-  const f = clamp(t / 0.78),
-    p = ease((t - 0.79) / 0.19);
-  if (t >= 0.78) {
+  const focus = ease(t / 0.27),
+    wrap = ease((t - 0.34) / 0.36),
+    release = ease((t - 0.79) / 0.21);
+  const camera = mix(0.92, 1.12, wrap) - 0.12 * release;
+  const radius = r * camera;
+  const cx = x + focus * mix(-r * 1.36, 0, ease((t - 0.355) / 0.19));
+  const theta = angle - 0.12 * sin(PI * wrap) + 0.09 * sin(2 * PI * wrap);
+  const press = ease((t - 0.855) / 0.145);
+  // The crease net is the neutral surface for both the wrapped packet and its raised crown.
+  if (t >= 0.815) {
     star(
       c,
       s,
-      x,
+      cx,
       y,
-      r,
-      angle,
-      0.16 * ease((t - 0.79) * 5) + sin(PI * p) * 0.1,
-      p,
+      radius,
+      theta,
+      0.16 * press + 0.08 * sin(PI * press),
+      press,
     );
     return;
   }
-  const pts = fold(f);
-  // A continuous guide for the fold centre avoids a reframe on every hinge.
-  const centre = mix(W / 2, W - unit, f);
-  const sx = mix(tex.width / 2 / W, r, ease(f)),
-    sy = mix(tex.height / 2 / H, r, ease(f));
-  c.save();
-  c.translate(x, y);
-  c.rotate(angle);
-  const q = pts.map(
-    ([a, b, z]) =>
-      [
-        (a - centre) * sx + z * sx * 0.05,
-        (b - mix(H / 2, cos(PI / 5), f)) * sy - z * sy * 0.09,
+  const surface = wind(t, corners);
+  const faces: {
+    a: P;
+    b: P;
+    d: P;
+    u: number[];
+    v: number[];
+    l: number[];
+    depth: number;
+    index: number;
+  }[] = [];
+  const screen = surface.map((section, i) =>
+    section.map(([a, b, z], j) => {
+      const u = stations[i],
+        bend = sin(PI * clamp(peel * 1.7 - (1 - u) * 0.7));
+      return [
+        mix(
+          ((a - 1.232) * tex.width) / 2 / 8.944,
+          (a + 0.05 * z) * radius,
+          focus,
+        ),
+        mix((b * tex.height) / 2 / 1.16, (b - 0.42 * z) * radius, focus) -
+          bend * 16,
         z,
-      ] as P,
+      ] as P;
+    }),
   );
-  const uv = flat.map(([a, b]) => [(a / W) * tex.width, (b / H) * tex.height]);
-  for (let i = 0; i < q.length - 2; i++) {
-    const [a, b, d] = q.slice(i, i + 3);
-    // Slide the free end beneath the last diagonal rather than painting it on top.
-    if (i === N - 1 && f > 0.95) {
-      const u = ease((f - 0.95) / 0.05);
-      d[0] = mix(d[0], (a[0] + b[0]) / 2, u);
-      d[1] = mix(d[1], (a[1] + b[1]) / 2, u);
-    }
+  c.save();
+  c.translate(cx, y);
+  c.rotate(theta);
+  // Once the knot lies flat, the same five edges support the remaining face passes.
+  if (t >= 0.366)
+    star(c, s, 0, 0, radius, 0, 0.16 * press + 0.08 * sin(PI * press), press);
+  for (let i = 0; i < stations.length - 1; i++) {
+    const u = stations[i],
+      v = stations[i + 1];
+    if (u < 0.44 && t >= 0.393) continue;
+    if (
+      u >= 0.44 &&
+      u < 0.903 &&
+      t >= [0.52, 0.625, 0.725][u < 0.6 ? 0 : u < 0.745 ? 1 : 2]
+    )
+      continue;
+
+    const [a, b] = screen[i],
+      [d, e] = screen[i + 1];
+    const left = u * tex.width,
+      right = v * tex.width;
+    const depth = (a[2] + b[2] + d[2] + e[2]) * 0.25;
+    faces.push(
+      {
+        a,
+        b,
+        d,
+        u: [left, 0],
+        v: [left, tex.height],
+        l: [right, 0],
+        depth,
+        index: u,
+      },
+      {
+        a: d,
+        b,
+        d: e,
+        u: [right, 0],
+        v: [left, tex.height],
+        l: [right, tex.height],
+        depth,
+        index: u,
+      },
+    );
+  }
+  faces.sort((a, b) => a.depth - b.depth);
+  for (const { a, b, d, u, v, l, index, depth } of faces) {
     c.save();
     c.beginPath();
     c.moveTo(a[0], a[1]);
     c.lineTo(b[0], b[1]);
     c.lineTo(d[0], d[1]);
     c.closePath();
-    const [u, v, l] = uv.slice(i, i + 3),
-      j = v[0] - u[0],
+    const j = v[0] - u[0],
       k = v[1] - u[1],
       m = l[0] - u[0],
       n = l[1] - u[1],
@@ -277,10 +352,35 @@ export function ribbon(
     ];
     const [A, B] = coef(0),
       [D, E] = coef(1);
-    const wrapped = f * (N - 0.65) > i + 0.48;
+    // The last tab goes under the diagonal pocket, starting with its free tip.
+    if (index >= 0.903 && t > 0.748) {
+      const insert = ease((t - 0.748) / 0.062);
+      const edge = radius * mix(-1, 1, insert);
+      c.beginPath();
+      c.moveTo(-radius * 2, edge - radius * 0.4);
+      c.lineTo(radius * 2, edge + radius * 0.4);
+      c.lineTo(radius * 2, radius * 2);
+      c.lineTo(-radius * 2, radius * 2);
+      c.closePath();
+      c.clip();
+      c.beginPath();
+      c.moveTo(a[0], a[1]);
+      c.lineTo(b[0], b[1]);
+      c.lineTo(d[0], d[1]);
+      c.closePath();
+    }
+    const wrapped =
+      A * E - B * D <= 0 ||
+      (index < 0.44
+        ? t > 0.246 + (0.098 * index) / 0.44
+        : t > 0.408 + (index - 0.44) * 0.71);
+    if (Math.abs(A * E - B * D) < 0.00001) {
+      c.restore();
+      continue;
+    }
     c.fillStyle = wrapped ? paperColor(s) : "#f7e7c8";
     c.fill();
-    c.strokeStyle = wrapped ? "#70432940" : "#f7e7c8";
+    c.strokeStyle = c.fillStyle;
     c.lineWidth = 1;
     c.stroke();
     if (!wrapped && A * E - B * D > 0) {
@@ -296,9 +396,7 @@ export function ribbon(
       c.drawImage(tex, 0, 0);
     } else {
       c.fillStyle =
-        "rgba(72,38,20," +
-        (0.04 + Math.min(0.32, Math.abs(d[2] - a[2]) * 0.14)) +
-        ")";
+        "rgba(72,38,20," + Math.min(0.16, Math.abs(depth) * 0.16) + ")";
       c.fill();
     }
     c.restore();

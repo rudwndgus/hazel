@@ -257,14 +257,6 @@
 .sky-compose:focus-within {
   z-index: 1;
 }
-.sky-compose:focus-within .wish-strip {
-  outline: 2px solid #e9c285;
-  outline-offset: -3px;
-}
-.sky-compose:focus-within {
-  max-height: 100%;
-  overflow: auto;
-}
 @media (max-height: 600px) {
   .first-wish span {
     display: none;
@@ -280,10 +272,6 @@
   .sky-compose:focus-within .sky-draw,
   .sky-compose:focus-within .sky-min {
     display: none !important;
-  }
-  .sky-compose {
-    max-height: 90%;
-    overflow: auto;
   }
 }
 .sky:has(.sky-write) .sky-tools {
@@ -360,9 +348,77 @@
   display: none !important;
 }
 .sky[data-keyboard] .sky-compose {
-  max-height: 100%;
-  overflow: auto;
+  bottom: 6px;
 }
 .sky[data-keyboard] .wish-strip {
-  max-height: min(32vh, 140px);
+  max-height: min(140px, var(--writing-room, 120px));
+}
+
+.paper-stack {
+  position: relative;
+  background: #ead4ad;
+  box-shadow:
+    0 2px #b18d63,
+    1px 4px #eedcb8,
+    1px 5px #b9946b,
+    -1px 7px #dcc197,
+    -1px 8px #92724e,
+    0 12px 14px #180b073d;
+  margin: 0 0 20px;
+}
+.paper-stack::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: #f2dfba;
+  transform: rotate(-1.15deg);
+  z-index: -1;
+}
+.paper-stack:after {
+  content: "";
+  position: absolute;
+  left: 7px;
+  inset-block: 1px;
+  border-left: 1px dashed #b7835573;
+  pointer-events: none;
+}
+.paper-stack .wish-strip {
+  outline: none;
+  position: relative;
+  box-shadow: none;
+  padding-inline: 15px 11px;
+}
+.paper-stack:focus-within .wish-strip {
+  background-color: #fff0d2;
+}
+.paper-stack:has(:focus-visible) {
+  outline: 1px solid #d5b887;
+  outline-offset: 3px;
+}
+.sky-compose:not(:focus-within) .wish-strip {
+  max-height: min(155px, 36cqh);
+}
+.sky .released {
+  position: absolute;
+  pointer-events: none;
+  z-index: 0;
+  animation: rest-stack 720ms ease-in forwards;
+}
+.sky[data-motion="send"] .firmament {
+  z-index: 1;
+}
+@keyframes rest-stack {
+  0%,
+  44% {
+    transform: translateY(0);
+  }
+  100% {
+    transform: translateY(240px);
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sky .released {
+    display: none;
+  }
 }
